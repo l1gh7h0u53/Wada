@@ -40,6 +40,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val themeSetting by viewModel.themeSetting.collectAsState()
     val categories by viewModel.categories.collectAsState()
+    val showStartupAskPrompt by viewModel.showStartupAskPrompt.collectAsState()
 
     var showCategoriesDialog by remember { mutableStateOf(false) }
 
@@ -173,7 +174,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 2. Category Management
+        // 2. Category Management & Launch Experience
         Text(
             text = "WARDROBE ORGANIZATION",
             style = MaterialTheme.typography.labelSmall,
@@ -222,6 +223,55 @@ fun SettingsScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { viewModel.setShowStartupAskPrompt(!showStartupAskPrompt) },
+            shape = WadaShapes.OutfitPieceShape,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Palette,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Startup Ask Window",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Ask on launch whether to browse recreatable Palettes or open your Closet",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = showStartupAskPrompt,
+                    onCheckedChange = { viewModel.setShowStartupAskPrompt(it) },
+                    modifier = Modifier.testTag("startup_ask_prompt_switch")
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(20.dp))
 
         // 3. Sanzo Wada Literature & Philosophy
@@ -259,7 +309,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Sanzo Wada (和田三造) was a pioneer of Japanese color research, a renowned Western-style painter, and an Academy Award winner for Best Costume Design (Gate of Hell, 1954). In the early 1930s, he published Haishoku Sōkan (配配色総鑑), establishing 346 color combinations that merged traditional Japanese aesthetic sensibilities with modern avant-garde Western palettes.\n\nWada brings this seminal work to your personal wardrobe, using CIELAB Delta-E color science to orchestrate balanced, expressive outfits.",
+                    text = "Sanzo Wada (和田三造) was a pioneer of Japanese color research, a renowned Western-style painter, and an Academy Award winner for Best Costume Design (Gate of Hell, 1954). In the early 1930s, he published Haishoku Sōkan (配配色総鑑), establishing 348 color combinations that merged traditional Japanese aesthetic sensibilities with modern avant-garde Western palettes.\n\nWada brings this seminal work to your personal wardrobe, using CIELAB Delta-E color science to orchestrate balanced, expressive outfits.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = MaterialTheme.typography.bodySmall.lineHeight
@@ -282,7 +332,7 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             ) {
                 Text(
-                    text = "v1.6.1",
+                    text = "v1.7.0",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,

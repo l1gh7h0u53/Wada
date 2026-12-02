@@ -157,7 +157,7 @@ fun MinimalistGalleryEmptyState(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Text(
-                            text = "346 Wada Palettes",
+                            text = "348 Wada Palettes",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

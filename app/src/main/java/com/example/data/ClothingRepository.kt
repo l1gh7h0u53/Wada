@@ -163,6 +163,16 @@ class ClothingRepository(
         prefs.edit().putBoolean("weather_suggestions_enabled", enabled).apply()
     }
 
+    fun getShowStartupAskPrompt(): Boolean {
+        val prefs = context.getSharedPreferences("wada_settings", Context.MODE_PRIVATE)
+        return prefs.getBoolean("show_startup_ask_prompt", true)
+    }
+
+    fun setShowStartupAskPrompt(enabled: Boolean) {
+        val prefs = context.getSharedPreferences("wada_settings", Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("show_startup_ask_prompt", enabled).apply()
+    }
+
     private var cachedColors: List<WadaColor>? = null
 
     /**

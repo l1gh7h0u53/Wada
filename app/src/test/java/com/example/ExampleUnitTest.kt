@@ -19,7 +19,7 @@ class ExampleUnitTest {
 
   @Test
   fun dailyInspirationSeed_isConsistentPerDayAndVariesAcrossDays() {
-    val combinations = (1..346).map { id ->
+    val combinations = (1..348).map { id ->
       WadaCombination(
         id = id,
         name = "Palette $id",
@@ -186,5 +186,227 @@ class ExampleUnitTest {
       isFromCache = true
     )
     assertTrue(cachedWeather.isFromCache)
+  }
+
+  @Test
+  fun recreatablePaletteMatcher_enforcesSingleItemPerCategoryAndDeltaE() {
+    val twoTopsOnly = listOf(
+      com.example.data.ClothingItem(id = 1, filePath = "", category = "Tops", hexColor = "#1D2A44"),
+      com.example.data.ClothingItem(id = 2, filePath = "", category = "Tops", hexColor = "#E5BFB1")
+    )
+    val twoColorPalette = WadaCombination(
+      id = 1,
+      name = "Navy & Peach",
+      colors = listOf("#1D2A44", "#E5BFB1"),
+      part = 1,
+      description = "Two colors"
+    )
+    val threeColorPalette = WadaCombination(
+      id = 2,
+      name = "Triad",
+      colors = listOf("#1D2A44", "#E5BFB1", "#BA7A5E"),
+      part = 1,
+      description = "Three colors"
+    )
+    val unreachablePalette = WadaCombination(
+      id = 3,
+      name = "Neon Green",
+      colors = listOf("#1D2A44", "#00FF00"),
+      part = 1,
+      description = "Missing neon green"
+    )
+
+    // Two Tops cannot recreate a 2-color palette because categories must be unique (no 2 Tops!)
+    assertTrue(
+      com.example.util.RecreatablePaletteMatcher.findRecreatablePalettes(
+        clothes = twoTopsOnly,
+        combinations = listOf(twoColorPalette, threeColorPalette, unreachablePalette)
+      ).isEmpty()
+    )
+
+    // With 1 Top, 1 Bottom, and 1 Shoes, both 2-color and 3-color palettes match with 1 item per category
+    val balancedCloset = listOf(
+      com.example.data.ClothingItem(id = 10, filePath = "", category = "Shoes", hexColor = "#BA7A5E"),
+      com.example.data.ClothingItem(id = 11, filePath = "", category = "Bottoms", hexColor = "#E5BFB1"),
+      com.example.data.ClothingItem(id = 12, filePath = "", category = "Tops", hexColor = "#1D2A44")
+    )
+
+    val matches = com.example.util.RecreatablePaletteMatcher.findRecreatablePalettes(
+      clothes = balancedCloset,
+      combinations = listOf(twoColorPalette, threeColorPalette, unreachablePalette)
+    )
+
+    assertEquals(2, matches.size)
+    assertTrue(matches.none { it.combination.id == 3 })
+
+    val triadMatch = matches.first { it.combination.id == 2 }
+    assertEquals(3, triadMatch.matchedPieces.size)
+    // Ordered canonically: Tops, Bottoms, Shoes
+    assertEquals(listOf("Tops", "Bottoms", "Shoes"), triadMatch.matchedPieces.map { it.category })
+    // Every piece is a distinct garment ID
+    assertEquals(3, triadMatch.matchedPieces.map { it.item.id }.toSet().size)
+  }
+
+  @Test
+  fun recreatablePaletteMatcher_resolvesConflictingSlotsWithBacktracking() {
+    // Top is close to both #1D2A44 and #22304A, Bottom is close to #22304A only.
+    // Solver should assign Bottom -> #22304A and Top -> #1D2A44 instead of greedily failing.
+    val closet = listOf(
+      com.example.data.ClothingItem(id = 1, filePath = "", category = "Tops", hexColor = "#1D2A44"),
+      com.example.data.ClothingItem(id = 2, filePath = "", category = "Bottoms", hexColor = "#253450")
+    )
+    val palette = WadaCombination(
+      id = 10,
+      name = "Tonal Navy",
+      colors = listOf("#1D2A44", "#22304A"),
+      part = 1,
+      description = "Close navy pair"
+    )
+
+    val matches = com.example.util.RecreatablePaletteMatcher.findRecreatablePalettes(
+      clothes = closet,
+      combinations = listOf(palette)
+    )
+
+    assertEquals(1, matches.size)
+    assertEquals(listOf("Tops", "Bottoms"), matches.first().matchedPieces.map { it.category })
+  }
+
+  @Test
+  fun recreatablePaletteMatcher_sortsPalettesNumericallyById() {
+    val closet = listOf(
+      com.example.data.ClothingItem(id = 1, filePath = "", category = "Tops", hexColor = "#1D2A44"),
+      com.example.data.ClothingItem(id = 2, filePath = "", category = "Bottoms", hexColor = "#E5BFB1")
+    )
+    // Palette #183 is an exact match (Delta-E = 0), while #2 and #42 have slightly higher Delta-E.
+    // Results must still be ordered numerically: #2, #42, #183.
+    val p183 = WadaCombination(id = 183, name = "Exact 183", colors = listOf("#1D2A44", "#E5BFB1"), part = 2, description = "")
+    val p42 = WadaCombination(id = 42, name = "Close 42", colors = listOf("#202E4A", "#E2BCB0"), part = 1, description = "")
+    val p2 = WadaCombination(id = 2, name = "Close 2", colors = listOf("#253450", "#DFB7AA"), part = 1, description = "")
+
+    val matches = com.example.util.RecreatablePaletteMatcher.findRecreatablePalettes(
+      clothes = closet,
+      combinations = listOf(p183, p42, p2)
+    )
+
+    assertEquals(listOf(2, 42, 183), matches.map { it.combination.id })
+  }
+
+  @Test
+  fun wadaColorRegistry_filterCombinations_matchesByIdAndColorNames() {
+    val wadaColors = listOf(
+      com.example.data.WadaColor(index = 1, name = "Indigo", hex = "#1D2A44", combinations = listOf(1, 42)),
+      com.example.data.WadaColor(index = 2, name = "Hermosa Pink", hex = "#E5BFB1", combinations = listOf(1)),
+      com.example.data.WadaColor(index = 3, name = "Andover Green", hex = "#4E6D53", combinations = listOf(42, 142)),
+      com.example.data.WadaColor(index = 4, name = "Ivory", hex = "#F5F3EE", combinations = listOf(142))
+    )
+    val combos = listOf(
+      WadaCombination(id = 1, name = "Classic", colors = listOf("#1D2A44", "#E5BFB1"), part = 1, description = ""),
+      WadaCombination(id = 42, name = "Forest Indigo", colors = listOf("#1D2A44", "#4E6D53"), part = 2, description = ""),
+      WadaCombination(id = 142, name = "Pine Mist", colors = listOf("#4E6D53", "#F5F3EE"), part = 3, description = "")
+    )
+
+    // Exact ID ranks #42 first before #142
+    val byId = com.example.util.WadaColorRegistry.filterCombinations(combos, wadaColors, "42")
+    assertEquals(listOf(42, 142), byId.map { it.id })
+
+    // #42 prefix works cleanly too
+    val byHashId = com.example.util.WadaColorRegistry.filterCombinations(combos, wadaColors, "#1")
+    assertEquals(1, byHashId.first().id)
+
+    // Search by Wada color name or Japanese romaji name
+    val byIndigo = com.example.util.WadaColorRegistry.filterCombinations(combos, wadaColors, "Indigo")
+    assertEquals(listOf(1, 42), byIndigo.map { it.id })
+
+    val bySakura = com.example.util.WadaColorRegistry.filterCombinations(combos, wadaColors, "Sakura")
+    assertEquals(listOf(1), bySakura.map { it.id })
+
+    val byMatsuba = com.example.util.WadaColorRegistry.filterCombinations(combos, wadaColors, "Matsuba")
+    assertEquals(listOf(42, 142), byMatsuba.map { it.id })
+
+    // Multi-token color query matches combinations containing both colors
+    val multiColor = com.example.util.WadaColorRegistry.filterCombinations(combos, wadaColors, "Indigo Andover")
+    assertEquals(listOf(42), multiColor.map { it.id })
+
+    // Searching by ID must NOT falsely match hex codes containing those digits
+    val comboWith42InHex = WadaCombination(
+      id = 99,
+      name = "Hex42Trap",
+      colors = listOf("#1D2A42", "#F5F3EE"),
+      part = 1,
+      description = "4200 test"
+    )
+    val strictById = com.example.util.WadaColorRegistry.filterCombinations(
+      combos + comboWith42InHex,
+      wadaColors,
+      "42"
+    )
+    assertEquals(listOf(42, 142), strictById.map { it.id })
+
+    // Multi-ID query returns only those IDs
+    val multiIds = com.example.util.WadaColorRegistry.filterCombinations(
+      combos + comboWith42InHex,
+      wadaColors,
+      "1, 99"
+    )
+    assertEquals(listOf(1, 99), multiIds.map { it.id })
+
+    // Numeric input cap at 349
+    assertEquals("348", com.example.util.WadaColorRegistry.sanitizePaletteSearchInput("348"))
+    assertEquals("349", com.example.util.WadaColorRegistry.sanitizePaletteSearchInput("349"))
+    assertEquals("349", com.example.util.WadaColorRegistry.sanitizePaletteSearchInput("350"))
+    assertEquals("#349", com.example.util.WadaColorRegistry.sanitizePaletteSearchInput("#999"))
+    assertEquals("Indigo 500", com.example.util.WadaColorRegistry.sanitizePaletteSearchInput("Indigo 500"))
+    assertTrue(com.example.util.WadaColorRegistry.isPaletteIdLimitExceeded("349"))
+    assertTrue(com.example.util.WadaColorRegistry.isPaletteIdLimitExceeded("#349"))
+    assertFalse(com.example.util.WadaColorRegistry.isPaletteIdLimitExceeded("348"))
+    assertFalse(com.example.util.WadaColorRegistry.isPaletteIdLimitExceeded("347"))
+
+    // Empty query returns everything unchanged
+    assertEquals(3, com.example.util.WadaColorRegistry.filterCombinations(combos, wadaColors, "   ").size)
+  }
+
+  @Test
+  fun wadaColorRegistry_sortCombinations_supportsFrequencyAndHue() {
+    val red = "#E02020"      // ~0 deg Red
+    val green = "#20C040"    // ~133 deg Green
+    val blue = "#2040E0"     // ~228 deg Blue
+    val gray = "#808080"     // Neutral
+
+    val wadaColors = listOf(
+      com.example.data.WadaColor(index = 1, name = "Red", hex = red, combinations = listOf(1)),
+      com.example.data.WadaColor(index = 2, name = "Green", hex = green, combinations = (1..10).toList()),
+      com.example.data.WadaColor(index = 3, name = "Blue", hex = blue, combinations = (1..5).toList()),
+      com.example.data.WadaColor(index = 4, name = "Gray", hex = gray, combinations = listOf(4))
+    )
+
+    val pRedRare = WadaCombination(id = 1, name = "Rare Red", colors = listOf(red), part = 1, description = "")
+    val pGreenFrequent = WadaCombination(id = 2, name = "Frequent Green", colors = listOf(green), part = 1, description = "")
+    val pBlueMid = WadaCombination(id = 3, name = "Mid Blue", colors = listOf(blue), part = 1, description = "")
+    val pNeutral = WadaCombination(id = 4, name = "Neutral Gray", colors = listOf(gray), part = 1, description = "")
+    val input = listOf(pRedRare, pGreenFrequent, pBlueMid, pNeutral)
+
+    // 1. Default Numeric preserves input order
+    assertEquals(
+      listOf(1, 2, 3, 4),
+      com.example.util.WadaColorRegistry.sortCombinations(input, wadaColors, com.example.util.PaletteSortMode.NUMERIC).map { it.id }
+    )
+
+    // 2. Most Frequent Colors ranks Green (10) -> Blue (5) -> Red (1) -> Gray (1, higher id)
+    assertEquals(
+      listOf(2, 3, 1, 4),
+      com.example.util.WadaColorRegistry.sortCombinations(input, wadaColors, com.example.util.PaletteSortMode.MOST_FREQUENT_COLORS).map { it.id }
+    )
+
+    // 3. Color Hue orders Red (~0°) -> Green (~133°) -> Blue (~228°), with Neutral-only placed cleanly after chromatic palettes
+    assertEquals(
+      listOf(1, 2, 3, 4),
+      com.example.util.WadaColorRegistry.sortCombinations(input, wadaColors, com.example.util.PaletteSortMode.COLOR_HUE).map { it.id }
+    )
+    val reversedForHue = listOf(pNeutral, pBlueMid, pGreenFrequent, pRedRare)
+    assertEquals(
+      listOf(1, 2, 3, 4),
+      com.example.util.WadaColorRegistry.sortCombinations(reversedForHue, wadaColors, com.example.util.PaletteSortMode.COLOR_HUE).map { it.id }
+    )
   }
 }

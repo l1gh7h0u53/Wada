@@ -194,7 +194,7 @@ fun OutfitCanvasScreen(
         if (allClothing.isEmpty()) {
             MinimalistGalleryEmptyState(
                 title = "Gallery Awaiting Garments",
-                subtitle = "Sanzo Wada's 1930s color harmony engine pairs your wardrobe pieces with 346 historic multi-tone combinations. Add your first top, bottoms, or accessories to generate tailored outfit ensembles.",
+                subtitle = "Sanzo Wada's 1930s color harmony engine pairs your wardrobe pieces with 348 historic multi-tone combinations. Add your first top, bottoms, or accessories to generate tailored outfit ensembles.",
                 primaryButtonText = "Digitize First Garment",
                 onPrimaryClick = onNavigateToDigitizer,
                 secondaryButtonText = null,

@@ -1,6 +1,7 @@
 package com.example.util
 
 import com.example.data.WadaColor
+import com.example.data.WadaCombination
 
 /**
  * Traditional Sanzo Wada Color representation.
@@ -30,6 +31,29 @@ data class WadaColorFilterPill(
     val label: String,
     val query: String?,
     val swatchHex: String?
+)
+
+/**
+ * Sorting options for browsing all Sanzo Wada palettes in Show All Palettes.
+ */
+enum class PaletteSortMode(val label: String) {
+    NUMERIC("Default"),
+    MOST_FREQUENT_COLORS("Most Frequent Colors"),
+    COLOR_HUE("Color Hue")
+}
+
+/**
+ * Precomputed sorting metrics for a [WadaCombination] so 60–144Hz list scrolling
+ * and instant sort toggling require zero runtime hex parsing or HSV conversions.
+ */
+data class PaletteSortMetrics(
+    val avgColorFrequency: Double,
+    val maxColorFrequency: Int,
+    val isNeutralOnly: Boolean,
+    val primaryHueBucket: Int,
+    val primaryHue: Float,
+    val secondaryHue: Float,
+    val dominantValue: Float
 )
 
 /**
@@ -160,6 +184,19 @@ object WadaColorRegistry {
     }
 
     /**
+     * Precomputes an O(1) lookup map from normalized uppercase hex string to [TraditionalWadaColor]
+     * so scrolling lists avoid repeated Delta-E scans on the UI thread.
+     */
+    fun buildTraditionalColorLookup(wadaColors: List<WadaColor>): Map<String, TraditionalWadaColor> {
+        if (wadaColors.isEmpty()) return emptyMap()
+        val map = HashMap<String, TraditionalWadaColor>(wadaColors.size * 2)
+        for (color in wadaColors) {
+            map.putIfAbsent(color.hex.trim().uppercase(), resolveTraditionalDetails(color))
+        }
+        return map
+    }
+
+    /**
      * Finds the closest Traditional Wada Color for any garment hex color string.
      */
     fun findClosestTraditionalColor(garmentHex: String, wadaColors: List<WadaColor>): TraditionalWadaColor {
@@ -175,11 +212,18 @@ object WadaColorRegistry {
             )
         }
 
+        val normalizedHex = garmentHex.trim()
+        for (wadaColor in wadaColors) {
+            if (wadaColor.hex.trim().equals(normalizedHex, ignoreCase = true)) {
+                return resolveTraditionalDetails(wadaColor)
+            }
+        }
+
         var closest = wadaColors.first()
         var minDistance = Double.MAX_VALUE
 
         for (wadaColor in wadaColors) {
-            val dist = ColorMatcher.calculateDeltaEFromHex(garmentHex, wadaColor.hex)
+            val dist = ColorMatcher.calculateDeltaEFromHex(normalizedHex, wadaColor.hex)
             if (dist < minDistance) {
                 minDistance = dist
                 closest = wadaColor
@@ -257,6 +301,275 @@ object WadaColorRegistry {
         }
 
         return false
+    }
+
+    /**
+     * Limits numeric palette ID search queries at 349 so users cannot type beyond the
+     * 348-palette collection (349 itself triggers the playful limit screen).
+     */
+    fun sanitizePaletteSearchInput(input: String): String {
+        val trimmed = input.trimStart()
+        val hasHash = trimmed.startsWith("#")
+        val body = if (hasHash) trimmed.drop(1) else trimmed
+        if (body.isNotEmpty() && body.all { it.isDigit() }) {
+            val numeric = body.toLongOrNull() ?: 349L
+            if (numeric > 349L) {
+                return if (hasHash) "#349" else "349"
+            }
+        }
+        return input
+    }
+
+    /**
+     * Returns true when the user searched for palette ID 349 (the upper input cap).
+     */
+    fun isPaletteIdLimitExceeded(searchQuery: String): Boolean {
+        val cleaned = searchQuery.trim().removePrefix("#").trim()
+        val numeric = cleaned.toIntOrNull() ?: return false
+        return numeric >= 349
+    }
+
+    /**
+     * Filters Sanzo Wada [combinations] by palette ID number(s) (e.g. "42", "#42", or "1, 42")
+     * or by color names / families / hex values present in the combination.
+     */
+    fun filterCombinations(
+        combinations: List<WadaCombination>,
+        wadaColors: List<WadaColor>,
+        searchQuery: String
+    ): List<WadaCombination> {
+        val raw = searchQuery.trim()
+        if (raw.isEmpty()) return combinations
+
+        val normalizedQuery = raw.lowercase()
+        val idCandidate = raw.removePrefix("#")
+            .replace("palette", "", ignoreCase = true)
+            .replace("no.", "", ignoreCase = true)
+            .trim()
+        val isSingleNumberQuery = idCandidate.isNotEmpty() && idCandidate.all { it.isDigit() }
+        val exactNumericId = if (isSingleNumberQuery) idCandidate.toIntOrNull() else null
+
+        val numberTokens = raw.split(Regex("[\\s,]+"))
+            .map { it.removePrefix("#").trim() }
+            .filter { it.isNotEmpty() }
+        val isMultiNumberQuery = numberTokens.size > 1 && numberTokens.all { tok -> tok.all { it.isDigit() } }
+
+        // When searching an ID by number(s), ONLY show palettes whose ID matches the number(s)
+        if (isSingleNumberQuery) {
+            return combinations.mapNotNull { combo ->
+                val idStr = combo.id.toString()
+                if (!idStr.contains(idCandidate)) {
+                    null
+                } else {
+                    val priority = when {
+                        exactNumericId != null && combo.id == exactNumericId -> 0
+                        idStr.startsWith(idCandidate) -> 1
+                        else -> 2
+                    }
+                    priority to combo
+                }
+            }
+                .sortedWith(compareBy<Pair<Int, WadaCombination>> { it.first }.thenBy { it.second.id })
+                .map { it.second }
+        }
+
+        if (isMultiNumberQuery) {
+            val wantedIds = numberTokens.mapNotNull { it.toIntOrNull() }.toSet()
+            return combinations
+                .filter { it.id in wantedIds }
+                .sortedBy { it.id }
+        }
+
+        val colorByHex = wadaColors.associate {
+            it.hex.trim().uppercase() to resolveTraditionalDetails(it)
+        }
+
+        val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.isNotBlank() }
+
+        fun colorSearchText(hex: String): String {
+            val trad = colorByHex[hex.trim().uppercase()] ?: findClosestTraditionalColor(hex, wadaColors)
+            return buildString {
+                append(hex.lowercase()).append(' ')
+                append(trad.wadaName.lowercase()).append(' ')
+                append(trad.japaneseRomaji.lowercase()).append(' ')
+                append(trad.japaneseKanji).append(' ')
+                append(trad.englishMeaning.lowercase()).append(' ')
+                append(trad.colorFamily.lowercase())
+            }
+        }
+
+        val matching = combinations.filter { combo ->
+            val searchableTexts = buildList {
+                if (combo.name.isNotBlank()) add(combo.name.lowercase())
+                if (combo.description.isNotBlank()) add(combo.description.lowercase())
+                combo.colors.forEach { hex -> add(colorSearchText(hex)) }
+            }
+            val combinedText = searchableTexts.joinToString(" | ")
+
+            combinedText.contains(normalizedQuery) ||
+                (tokens.size > 1 && tokens.all { token ->
+                    searchableTexts.any { it.contains(token) } ||
+                        (token.all { it.isDigit() } && combo.id.toString() == token)
+                })
+        }
+
+        return matching.sortedBy { it.id }
+    }
+
+    /**
+     * Precomputes frequency and HSV hue metrics for every palette in [combinations]
+     * using [wadaColors] dictionary combination counts plus observed occurrences.
+     */
+    fun computePaletteSortMetrics(
+        combinations: List<WadaCombination>,
+        wadaColors: List<WadaColor>
+    ): Map<Int, PaletteSortMetrics> {
+        if (combinations.isEmpty()) return emptyMap()
+
+        val observedCounts = HashMap<String, Int>(wadaColors.size.coerceAtLeast(64))
+        for (combo in combinations) {
+            val distinctHexes = combo.colors.map { it.trim().uppercase() }.distinct()
+            for (hex in distinctHexes) {
+                observedCounts[hex] = (observedCounts[hex] ?: 0) + 1
+            }
+        }
+
+        val freqLookup = HashMap<String, Int>(wadaColors.size * 2 + observedCounts.size)
+        for ((hex, count) in observedCounts) {
+            freqLookup[hex] = count
+        }
+        for (color in wadaColors) {
+            val key = color.hex.trim().uppercase()
+            freqLookup[key] = maxOf(freqLookup[key] ?: 0, color.combinations.size)
+        }
+
+        val hsvCache = HashMap<String, Triple<Float, Float, Float>>(wadaColors.size.coerceAtLeast(64))
+        fun cachedHsv(hex: String): Triple<Float, Float, Float> {
+            val key = hex.trim().uppercase()
+            return hsvCache.getOrPut(key) {
+                val (r, g, b) = ColorMatcher.hexToRgb(hex)
+                ColorGroupClassifier.rgbToHsv(r, g, b)
+            }
+        }
+
+        val result = HashMap<Int, PaletteSortMetrics>(combinations.size * 2)
+        for (combo in combinations) {
+            if (combo.colors.isEmpty()) {
+                result[combo.id] = PaletteSortMetrics(
+                    avgColorFrequency = 0.0,
+                    maxColorFrequency = 0,
+                    isNeutralOnly = true,
+                    primaryHueBucket = 0,
+                    primaryHue = 0f,
+                    secondaryHue = 0f,
+                    dominantValue = 0f
+                )
+                continue
+            }
+
+            var freqSum = 0.0
+            var maxFreq = 0
+            var bestChromaScore = -1f
+            var bestHue = 0f
+            var bestSat = 0f
+            var bestVal = 0f
+            var bestIndex = 0
+            val hsvList = ArrayList<Triple<Float, Float, Float>>(combo.colors.size)
+
+            combo.colors.forEachIndexed { idx, hex ->
+                val norm = hex.trim().uppercase()
+                val freq = freqLookup[norm] ?: 0
+                freqSum += freq
+                if (freq > maxFreq) maxFreq = freq
+
+                val hsv = cachedHsv(norm)
+                hsvList.add(hsv)
+                val (h, s, v) = hsv
+                // Prefer vivid, mid-to-bright chromatic colors when picking representative palette hue
+                val chromaScore = s * (0.35f + 0.65f * v)
+                if (chromaScore > bestChromaScore || (chromaScore == bestChromaScore && v > bestVal)) {
+                    bestChromaScore = chromaScore
+                    bestHue = h
+                    bestSat = s
+                    bestVal = v
+                    bestIndex = idx
+                }
+            }
+
+            val isNeutralOnly = bestSat < 0.14f
+            // Secondary hue clusters visually similar multi-color palettes within the same primary hue band
+            var secondaryChroma = -1f
+            var secondaryHue = bestHue
+            hsvList.forEachIndexed { idx, (h, s, v) ->
+                if (idx != bestIndex) {
+                    val score = s * (0.35f + 0.65f * v)
+                    if (score > secondaryChroma) {
+                        secondaryChroma = score
+                        secondaryHue = if (s >= 0.14f) h else (360f + (1f - v) * 100f)
+                    }
+                }
+            }
+
+            result[combo.id] = PaletteSortMetrics(
+                avgColorFrequency = freqSum / combo.colors.size.toDouble(),
+                maxColorFrequency = maxFreq,
+                isNeutralOnly = isNeutralOnly,
+                primaryHueBucket = bestHue.toInt().coerceIn(0, 359),
+                primaryHue = bestHue,
+                secondaryHue = secondaryHue,
+                dominantValue = bestVal
+            )
+        }
+        return result
+    }
+
+    /**
+     * Sorts [combinations] by [sortMode] using precomputed [metricsById].
+     */
+    fun sortCombinations(
+        combinations: List<WadaCombination>,
+        sortMode: PaletteSortMode,
+        metricsById: Map<Int, PaletteSortMetrics>
+    ): List<WadaCombination> {
+        if (combinations.size <= 1 || sortMode == PaletteSortMode.NUMERIC) {
+            return combinations
+        }
+
+        return when (sortMode) {
+            PaletteSortMode.NUMERIC -> combinations
+            PaletteSortMode.MOST_FREQUENT_COLORS -> combinations.sortedWith(
+                compareByDescending<WadaCombination> { metricsById[it.id]?.avgColorFrequency ?: 0.0 }
+                    .thenByDescending { metricsById[it.id]?.maxColorFrequency ?: 0 }
+                    .thenBy { it.id }
+            )
+            PaletteSortMode.COLOR_HUE -> combinations.sortedWith(
+                compareBy<WadaCombination> { metricsById[it.id]?.isNeutralOnly ?: true }
+                    .thenBy { combo ->
+                        val metrics = metricsById[combo.id]
+                        if (metrics == null || metrics.isNeutralOnly) {
+                            -(metrics?.dominantValue ?: 0f)
+                        } else {
+                            metrics.primaryHueBucket.toFloat()
+                        }
+                    }
+                    .thenBy { metricsById[it.id]?.secondaryHue ?: 0f }
+                    .thenBy { -(metricsById[it.id]?.dominantValue ?: 0f) }
+                    .thenBy { it.id }
+            )
+        }
+    }
+
+    /**
+     * Convenience overload computing metrics inline for callers or unit tests.
+     */
+    fun sortCombinations(
+        combinations: List<WadaCombination>,
+        wadaColors: List<WadaColor>,
+        sortMode: PaletteSortMode
+    ): List<WadaCombination> {
+        if (sortMode == PaletteSortMode.NUMERIC) return combinations
+        val metrics = computePaletteSortMetrics(combinations, wadaColors)
+        return sortCombinations(combinations, sortMode, metrics)
     }
 
     private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

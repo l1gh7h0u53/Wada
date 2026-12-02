@@ -52,7 +52,7 @@ import java.util.Locale
 
 /**
  * DailyStyleInspirationCard showcases a deterministic daily color combination
- * drawn from Sanzo Wada's 346-palette dictionary, displaying only the colors
+ * drawn from Sanzo Wada's 348-palette dictionary, displaying only the colors
  * logged in the user's closet alongside a concise styling tip, optional
  * weather-matched garment suggestions, and an Apply action.
  */

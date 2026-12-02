@@ -17,6 +17,8 @@ import com.example.util.ColorGroupClassifier
 import com.example.util.ColorMatcher
 import com.example.util.ColorUtils
 import com.example.util.NetworkStatusObserver
+import com.example.util.RecreatablePaletteMatch
+import com.example.util.RecreatablePaletteMatcher
 import com.example.util.StyleTagHelper
 import com.example.util.WadaColorRegistry
 import com.example.util.WeatherGarmentMatch
@@ -152,6 +154,22 @@ class WardrobeViewModel(
     // Track garment IDs already checked during this session to avoid repeated image decoding
     private val autoTaggedGroupIds = mutableSetOf<Int>()
     private val autoTaggedWadaIds = mutableSetOf<Int>()
+
+    // Startup Ask Window preference (shown on launch unless user toggles skip in Settings)
+    private val _showStartupAskPrompt = MutableStateFlow(repository.getShowStartupAskPrompt())
+    val showStartupAskPrompt: StateFlow<Boolean> = _showStartupAskPrompt.asStateFlow()
+
+    /**
+     * Sanzo Wada palettes strictly recreatable with the user's current Closet items
+     * (1 distinct item per palette color and 1 item per unique category).
+     */
+    val recreatablePalettes: StateFlow<List<RecreatablePaletteMatch>> = combine(
+        allClothing,
+        _wadaCombinations
+    ) { clothes, combinations ->
+        RecreatablePaletteMatcher.findRecreatablePalettes(clothes, combinations)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**
      * Daily Style Inspiration derived reactively from Sanzo Wada's dictionary, the user's
@@ -831,6 +849,14 @@ class WardrobeViewModel(
     fun setMonetMode(mode: String) {
         _monetMode.value = mode
         repository.setMonetMode(mode)
+    }
+
+    /**
+     * Toggle whether the Startup Ask Window appears when opening the app.
+     */
+    fun setShowStartupAskPrompt(enabled: Boolean) {
+        _showStartupAskPrompt.value = enabled
+        repository.setShowStartupAskPrompt(enabled)
     }
 
     /**
