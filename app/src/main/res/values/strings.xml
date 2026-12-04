@@ -1,3 +1,403 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Wada</string>
+
+    <!-- Language Names (Localized in English) -->
+    <string name="lang_name_ar">Arabic</string>
+    <string name="lang_name_bn">Bengali</string>
+    <string name="lang_name_zh_hans">Chinese (Simplified)</string>
+    <string name="lang_name_zh_hant">Chinese (Traditional)</string>
+    <string name="lang_name_cs">Czech</string>
+    <string name="lang_name_da">Danish</string>
+    <string name="lang_name_nl">Dutch</string>
+    <string name="lang_name_en">English</string>
+    <string name="lang_name_fil">Filipino (Tagalog)</string>
+    <string name="lang_name_fi">Finnish</string>
+    <string name="lang_name_fr">French</string>
+    <string name="lang_name_de">German</string>
+    <string name="lang_name_hi">Hindi</string>
+    <string name="lang_name_is">Icelandic</string>
+    <string name="lang_name_it">Italian</string>
+    <string name="lang_name_ja">Japanese</string>
+    <string name="lang_name_ko">Korean</string>
+    <string name="lang_name_nb">Norwegian (Bokmål)</string>
+    <string name="lang_name_fa">Persian (Farsi)</string>
+    <string name="lang_name_pl">Polish</string>
+    <string name="lang_name_pt">Portuguese</string>
+    <string name="lang_name_ru">Russian</string>
+    <string name="lang_name_es">Spanish</string>
+    <string name="lang_name_sv">Swedish</string>
+    <string name="lang_name_th">Thai</string>
+    <string name="lang_name_tr">Turkish</string>
+    <string name="lang_name_uk">Ukrainian</string>
+    <string name="lang_name_vi">Vietnamese</string>
+
+    <!-- Sort Modes -->
+    <string name="sort_default">Default (#)</string>
+    <string name="sort_most_frequent_colors">Most Frequent Colors</string>
+    <string name="sort_color_hue">Color Hue</string>
+
+    <!-- Style Tags -->
+    <string name="style_all">All Styles</string>
+    <string name="style_formal">Formal</string>
+    <string name="style_casual">Casual</string>
+    <string name="style_monochromatic">Monochromatic</string>
+    <string name="style_minimalist">Minimalist</string>
+    <string name="style_traditional_japanese">Traditional Japanese</string>
+    <string name="style_workwear">Workwear</string>
+    <string name="style_evening">Evening</string>
+
+    <!-- Categories & Color Groups -->
+    <string name="category_all">All</string>
+    <string name="category_favorites">Favorites</string>
+    <string name="category_tops">Tops</string>
+    <string name="category_top_single">Top</string>
+    <string name="category_bottoms">Bottoms</string>
+    <string name="category_bottom_single">Bottom</string>
+    <string name="category_shoes">Shoes</string>
+    <string name="category_accessories">Accessories</string>
+    <string name="category_accessory_single">Accessory</string>
+    <string name="filter_all_groups">All Groups</string>
+
+    <!-- Harmony Assessment -->
+    <string name="harmony_grade_curated">Curated</string>
+    <string name="harmony_desc_curated">Your ensemble is ready to style. Add more items to enhance Wada harmony.</string>
+    <string name="harmony_grade_master">Master Wada</string>
+    <string name="harmony_desc_master">Exceptional adherence to Sanzo Wada\'s chromatic aesthetics.</string>
+    <string name="harmony_grade_harmonious">Harmonious</string>
+    <string name="harmony_desc_harmonious">Balanced tonal synergy matching Japanese seasonal sensibilities.</string>
+    <string name="harmony_grade_balanced">Balanced</string>
+    <string name="harmony_desc_balanced">Pleasant tonal contrast with expressive visual equilibrium.</string>
+    <string name="harmony_grade_eclectic">Eclectic</string>
+    <string name="harmony_desc_eclectic">Bold, vibrant juxtaposition across contrasting color families.</string>
+
+    <!-- Palette Lore & Export -->
+    <string name="harmony_lore_title_format">Palette #%1$d: %2$s</string>
+    <string name="harmony_type_2">Dyadic Balance (2-Color Synergy)</string>
+    <string name="harmony_type_3">Triadic Resonance (3-Color Contrast &amp; Anchor)</string>
+    <string name="harmony_type_4">Tetradic Symphony (4-Color Equilibrium)</string>
+    <string name="harmony_type_multi">Extended Chromatic Polyphony</string>
+    <string name="harmony_principle_1_20">Quiet Contrast &amp; Serene Poise</string>
+    <string name="harmony_principle_21_60">Earth &amp; Botanical Resonance</string>
+    <string name="harmony_principle_61_120">Expressive Modernist Dialogue</string>
+    <string name="harmony_principle_121_180">Nocturnal Ink &amp; Deep Shadows</string>
+    <string name="harmony_principle_181_240">Luminous Seasonal Chiaroscuro</string>
+    <string name="harmony_principle_241_300">Architectural Textile Rhythm</string>
+    <string name="harmony_principle_301_348">Imperial Silk &amp; Autumnal Radiance</string>
+    <string name="harmony_desc_count_2">Pairs a foundational garment hue with a deliberate tonal foil, letting quiet tension speak without visual noise.</string>
+    <string name="harmony_desc_count_3" formatted="false">Organizes outfits using 60% base hue, 30% secondary partner, and 10% accent spark—maximizing wearable versatility.</string>
+    <string name="harmony_desc_count_4">Balances opposing temperatures and chromatic weights with an anchor neutral for rich editorial layering.</string>
+    <string name="harmony_desc_count_multi">Harmonizes rich multi-tone pigments into a unified seasonal palette.</string>
+    <string name="harmony_advice_2">Anchor larger silhouettes in your base garment while reserving the partner hue for crisp collars, cuffs, or footwear.</string>
+    <string name="harmony_advice_3" formatted="false">Let one garment command 60% visual area, harmonize 30% in your mid-layer, and reserve 10% for footwear or accessories.</string>
+    <string name="harmony_advice_4">Combine two quiet neutrals with two luminous accents to maintain poise across structured coats and knitwear.</string>
+    <string name="harmony_advice_multi">Repeat micro-accents across accessories to keep diverse hues cohesive.</string>
+    <string name="export_png_header_tag">SANZO WADA • HAISHOKU SŌKAN (配配色総鑑)</string>
+    <string name="export_png_palette_number">NO. %1$s • PART %2$s</string>
+    <string name="export_png_footer">Generated with Wada • CIELAB Color Harmony Engine</string>
+    <string name="share_palette_subject">Sanzo Wada Palette #%1$d</string>
+    <string name="share_palette_body">Sanzo Wada Palette #%1$d (%2$s)</string>
+    <string name="share_palette_chooser_title">Export Wada Palette PNG</string>
+
+    <!-- Weather Service & Advisor -->
+    <string name="weather_cond_clear">Clear</string>
+    <string name="weather_cond_partly_cloudy">Partly Cloudy</string>
+    <string name="weather_cond_cloudy">Cloudy</string>
+    <string name="weather_cond_fog">Fog</string>
+    <string name="weather_cond_rain">Rain</string>
+    <string name="weather_cond_snow">Snow</string>
+    <string name="weather_cond_storm">Storm</string>
+    <string name="weather_error_location">Coarse location unavailable right now.</string>
+    <string name="weather_error_unavailable">Weather unavailable (HTTP %1$d)</string>
+    <string name="weather_error_empty">Empty weather response</string>
+    <string name="weather_error_parse">Unable to read weather data.</string>
+    <string name="weather_error_network">Weather lookup failed. Check network or retry.</string>
+    <string name="weather_error_offline_no_cache">Offline — connect once to cache local weather.</string>
+    <string name="weather_advice_chilly">Chilly at %1$s — warm fabrics recommended.</string>
+    <string name="weather_advice_cold">Cold at %1$s — prioritize warm outer layers.</string>
+    <string name="weather_advice_normal">Comfortable at %1$s — light layers work great.</string>
+    <string name="weather_advice_warm">Warm at %1$s — breathable light fabrics recommended.</string>
+    <string name="weather_advice_rain">Rain in the forecast — consider dark or structured tones.</string>
+    <string name="weather_advice_snow">Snowy conditions — layer up cleanly.</string>
+    <string name="weather_advice_storm">Stormy weather — stick to resilient layers.</string>
+    <string name="weather_advice_sunny">Bright skies — crisp palette contrasts shine.</string>
+    <string name="weather_advice_windy">Breezy winds (%1$s km/h).</string>
+    <string name="weather_tag_warm_snow">Warm tag for snow</string>
+    <string name="weather_tag_warm_rain">Warm tag for cold rain</string>
+    <string name="weather_tag_warm_cold">Warm tag for cold weather</string>
+    <string name="weather_tag_light_warm">Light tag for warm weather</string>
+    <string name="weather_tag_light_normal">Light tag for mild weather</string>
+    <string name="weather_tag_rain_ready">Rain-ready tone</string>
+    <string name="weather_tag_winter_ready">Cold weather pick</string>
+    <string name="weather_tag_breezy">Breezy layer fit</string>
+    <string name="weather_tag_cool_day">Cool day pick</string>
+    <string name="weather_tag_palette_match">Palette match</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_match">Match</string>
+    <string name="nav_closet">Closet</string>
+    <string name="nav_digitize">Digitize</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Startup Ask Screen -->
+    <string name="startup_brand_pill">WADA • 配色総鑑</string>
+    <string name="startup_title">What would you like to open?</string>
+    <string name="startup_subtitle">Explore Sanzo Wada palettes recreatable from your closet, browse all palettes, or jump into your wardrobe.</string>
+    <string name="startup_palettes_title">Look at Palettes</string>
+    <string name="startup_palettes_subtitle">Only palettes recreatable with your closet</string>
+    <string name="startup_badge_ready">%1$s ready</string>
+    <string name="startup_badge_needs_closet">Needs closet items</string>
+    <string name="startup_all_palettes_title">Show All Palettes</string>
+    <string name="startup_all_palettes_subtitle">Browse every Sanzo Wada color combination</string>
+    <string name="startup_badge_palettes_count">%1$s palettes</string>
+    <string name="startup_closet_title">Open Closet &amp; Add Items</string>
+    <string name="startup_closet_subtitle">Enter the normal wardrobe &amp; digitizer view</string>
+    <string name="startup_badge_start_fresh">Start fresh</string>
+    <string name="startup_badge_items_count">%1$s items</string>
+    <string name="startup_bottom_hint">You can toggle this launch screen anytime in Settings</string>
+    <string name="startup_language_button_cd">Change app language: %1$s</string>
+
+    <!-- Language Selector Screen -->
+    <string name="language_selector_title">Language</string>
+    <string name="language_selector_subtitle">%1$s languages • Tap to apply immediately</string>
+    <string name="language_search_placeholder">Search language...</string>
+    <string name="language_clear_search_cd">Clear language search</string>
+    <string name="language_back_cd">Back</string>
+    <string name="language_rtl_badge">RTL</string>
+    <string name="language_empty_title">No matching languages</string>
+    <string name="language_empty_subtitle">Try searching in English, native script, or language code.</string>
+    <string name="language_clear_search_btn">Show all languages</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings &amp; History</string>
+    <string name="settings_subtitle">Personalize aesthetic preferences and explore Sanzo Wada\'s heritage</string>
+    <string name="settings_section_language">LANGUAGE &amp; REGION</string>
+    <string name="settings_language_label">App Language</string>
+    <string name="settings_language_hint">Sorted alphabetically in active language • Supports RTL</string>
+    <string name="settings_section_appearance">APPEARANCE &amp; THEME</string>
+    <string name="settings_display_mode">DISPLAY MODE</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_color_engine">COLOR ENGINE</string>
+    <string name="settings_engine_monet">Monet</string>
+    <string name="settings_engine_standard">Standard</string>
+    <string name="settings_engine_monet_desc">Monet adapts dynamic Android system tones harmonized with Sanzo Wada palettes.</string>
+    <string name="settings_engine_standard_desc">Standard applies the authentic 1930s Sanzo Wada Washi &amp; Sumi editorial palette.</string>
+    <string name="settings_section_wardrobe">WARDROBE ORGANIZATION</string>
+    <string name="settings_categories_title">Apparel Categories</string>
+    <string name="settings_categories_summary">%1$s categories: %2$s</string>
+    <string name="settings_startup_ask_title">Startup Ask Window</string>
+    <string name="settings_startup_ask_desc">Ask on launch whether to browse recreatable Palettes or open your Closet</string>
+    <string name="settings_section_about_wada">ABOUT SANZO WADA (1883–1967)</string>
+    <string name="settings_wada_book_title">A Dictionary of Color Combinations</string>
+    <string name="settings_wada_bio">Sanzo Wada (和田三造) was a pioneer of Japanese color research, a renowned Western-style painter, and an Academy Award winner for Best Costume Design (Gate of Hell, 1954). In the early 1930s, he published Haishoku Sōkan (配配色総鑑), establishing 348 color combinations that merged traditional Japanese aesthetic sensibilities with modern avant-garde Western palettes.\n\nWada brings this seminal work to your personal wardrobe, using CIELAB Delta-E color science to orchestrate balanced, expressive outfits.</string>
+    <string name="settings_footer_subtitle">Wada • Haishoku Sōkan Wardrobe Matcher</string>
+
+    <!-- Outfit Canvas Screen -->
+    <string name="cd_looks_brand_icon">Looks Brand Icon</string>
+    <string name="toast_location_declined">Location declined — weather matches stay off.</string>
+    <string name="toast_exporting_palette">Exporting Palette No. %1$s as PNG...</string>
+    <string name="toast_applied_daily_palette">Applied Daily Palette No. %1$s</string>
+    <string name="toast_anchored_garment">Anchored %1$s (%2$s)</string>
+    <string name="outfit_empty_title">Gallery Awaiting Garments</string>
+    <string name="outfit_empty_subtitle">Sanzo Wada\'s 1930s color harmony engine pairs your wardrobe pieces with 348 historic multi-tone combinations. Add your first top, bottoms, or accessories to generate tailored outfit ensembles.</string>
+    <string name="outfit_empty_cta">Digitize First Garment</string>
+    <string name="palette_no_badge">NO. %1$s</string>
+    <string name="harmony_grade_suffix">%1$s Harmony</string>
+    <string name="cd_palette_harmony_info">Palette Harmony Info</string>
+    <string name="cd_export_palette_png">Export Palette as PNG</string>
+    <string name="outfit_ensemble_layers">ENSEMBLE LAYERS</string>
+    <string name="outfit_hide_color_science">Hide Color Science Details</string>
+    <string name="outfit_view_color_science">View Color Science Details</string>
+    <string name="outfit_cielab_title">Wada CIELAB Assessment</string>
+    <string name="outfit_historical_context_title">Historical Context (1930s)</string>
+    <string name="outfit_historical_context_body">Sanzo Wada pioneered empirical Japanese color harmonies, blending Meiji traditional dyes with Western chromatic balance.</string>
+    <string name="cd_anchor">Anchor</string>
+    <string name="cd_add">Add</string>
+    <string name="layer_none">NONE</string>
+
+    <!-- Daily Style Inspiration & Weather -->
+    <string name="daily_badge">DAILY INSPIRATION</string>
+    <string name="daily_styling_tip">STYLING TIP</string>
+    <string name="daily_applied_btn">Applied to Outfit</string>
+    <string name="daily_apply_btn">Apply Palette</string>
+    <string name="weather_section_title">WEATHER-FIT MATCHES</string>
+    <string name="weather_opt_in_desc">Optionally use your coarse location to suggest closet picks for today\'s temperature &amp; weather.</string>
+    <string name="weather_use_btn">Use Weather</string>
+    <string name="weather_perm_desc">Allow coarse location permission to fetch local weather matches.</string>
+    <string name="weather_off_btn">Off</string>
+    <string name="weather_allow_btn">Allow</string>
+    <string name="weather_loading">Checking local temperature &amp; conditions...</string>
+    <string name="weather_retry_btn">Retry</string>
+    <string name="weather_cached_suffix"> • Cached</string>
+    <string name="cd_weather_off">Turn off weather</string>
+    <string name="cd_weather_retry">Retry weather</string>
+    <string name="cd_weather_refresh">Refresh weather</string>
+
+    <!-- Components -->
+    <string name="gallery_badge_minimalist">MINIMALIST GALLERY</string>
+    <string name="gallery_feature_palettes">348 Wada Palettes</string>
+    <string name="gallery_feature_delta_e">Delta-E Color Science</string>
+    <string name="cd_minimalist_gallery_art">Minimalist Art Gallery with empty garment stand</string>
+    <string name="harmony_gauge_title">Sanzo Wada Harmony</string>
+    <string name="harmony_gauge_match">MATCH</string>
+    <string name="cd_swipe_favorite">Swipe to Favorite</string>
+    <string name="cd_swipe_delete">Swipe to Delete</string>
+    <string name="cd_edit_color_rotation">Edit color and rotation</string>
+    <string name="cd_garment_category">Garment %1$s</string>
+    <string name="cd_favorited">Favorited</string>
+    <string name="cd_favorite">Favorite</string>
+    <string name="cd_delete_garment">Delete Garment</string>
+    <string name="thermal_warm">Warm</string>
+    <string name="thermal_light">Light</string>
+    <string name="cd_active_combination">Active Combination</string>
+
+    <!-- Wardrobe Closet Screen -->
+    <string name="closet_offline_badge">Offline • Local SQLite wardrobe cache active</string>
+    <string name="closet_all_colors_pill">All Colors</string>
+    <string name="closet_filter_group">Group: %1$s</string>
+    <string name="closet_filter_tone">Tone: \"%1$s\"</string>
+    <string name="closet_filter_style">Style: \"%1$s\"</string>
+    <string name="closet_found_count">• %1$s found</string>
+    <string name="closet_reset_all">Reset All</string>
+    <string name="closet_empty_title">Your Wardrobe Gallery is Empty</string>
+    <string name="closet_empty_subtitle">Curate your garments into digital color archetypes. Capture via the Camera Lab or digitize tones from photos to unlock Sanzo Wada 1930s color harmony matching.</string>
+    <string name="closet_no_group_title">No %1$s Garments</string>
+    <string name="closet_no_group_subtitle">No garments in your closet are tagged in the %1$s color group under the current filters. Try another color group or show all colors.</string>
+    <string name="closet_show_all_groups">Show All Color Groups</string>
+    <string name="closet_digitize_new_piece">Digitize New Piece</string>
+    <string name="closet_no_query_title">No Garments Matching \"%1$s\"</string>
+    <string name="closet_no_query_subtitle">None of your current wardrobe garments align with the traditional Wada color \"%1$s\". Try searching for another classical tone like Kon (Indigo), Moegi (Green), Yamabuki (Gold), or clear the color filter.</string>
+    <string name="closet_clear_color_filter">Clear Color Filter</string>
+    <string name="closet_no_style_title">No %1$s Pieces</string>
+    <string name="closet_no_style_subtitle">You don\'t have any garments tagged as %1$s yet. Try switching to \'All Styles\' or digitize a new piece.</string>
+    <string name="closet_show_all_styles">Show All Styles</string>
+    <string name="closet_no_favorites_title">No Favorite Pieces Yet</string>
+    <string name="closet_no_favorites_subtitle">Tap the heart icon on any garment in your wardrobe to pin it to your curated favorites collection.</string>
+    <string name="closet_no_cat_title">No %1$s Pieces Found</string>
+    <string name="closet_no_cat_subtitle">No garments matching \'%1$s\' are currently in your collection. Try switching filter tabs or digitize a new piece.</string>
+    <string name="closet_show_all_garments">Show All Garments</string>
+    <string name="closet_long_press_hint">Hold any garment to edit exact color &amp; photo rotation</string>
+    <string name="closet_delete_dialog_title">Delete Garment?</string>
+    <string name="closet_delete_dialog_body">Are you sure you want to remove this %1$s item (%2$s) from your digital wardrobe? This action cannot be undone.</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_done">Done</string>
+    <string name="action_close">Close</string>
+    <string name="toast_updated_garment">Updated garment details</string>
+    <string name="closet_search_placeholder">Filter by Wada color (Kon, Moegi, Yamabuki)...</string>
+    <string name="cd_search_wada_colors">Search Wada Colors</string>
+    <string name="cd_color_lore_info">Color Lore Info</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_close_lore">Close Lore</string>
+    <string name="lore_era_prefix">Era: %1$s</string>
+    <string name="lore_wada_styling_prefix">Wada Styling: %1$s</string>
+
+    <!-- Digitizer Studio Screen -->
+    <string name="digitizer_tab_camera">Camera Lens</string>
+    <string name="digitizer_tab_swatch">Swatch Canvas</string>
+    <string name="digitizer_assign_category">ASSIGN CATEGORY</string>
+    <string name="toast_digitized_photo">Digitized &amp; matched in wardrobe!</string>
+    <string name="toast_saved_swatch">Saved %1$s to wardrobe!</string>
+    <string name="digitizer_camera_perm_title">Camera Permission Required</string>
+    <string name="digitizer_camera_perm_desc">Grant camera access to point your lens at clothing and sample natural dyes and fabric pigments.</string>
+    <string name="digitizer_grant_permission">Grant Permission</string>
+    <string name="toast_capture_error">Capture error: %1$s</string>
+    <string name="cd_capture">Capture</string>
+    <string name="digitizer_ready_for_cat">READY TO DIGITIZE FOR %1$s</string>
+    <string name="digitizer_curated_pigments">SANZO WADA CURATED PIGMENTS</string>
+    <string name="digitizer_custom_hex_label">Custom Color Hex (e.g. #3D5A80)</string>
+    <string name="digitizer_save_to_cat">Digitize &amp; Save to %1$s</string>
+
+    <!-- Recreatable Palettes Screen -->
+    <string name="cd_return_normal_app">Return to Normal App</string>
+    <string name="recreatable_title_empty">CLOSET PALETTES</string>
+    <string name="palette_x_of_y">PALETTE %1$s OF %2$s</string>
+    <string name="recreatable_part_badge">P%1$s</string>
+    <string name="recreatable_empty_title">No Recreatable Palettes Yet</string>
+    <string name="recreatable_empty_desc">Wada only shows palettes you can build using distinct garments across different categories in your Closet. Add a few items first to unlock outfit-ready palettes.</string>
+    <string name="recreatable_add_items_btn">Add Items to Closet</string>
+    <string name="recreatable_open_app_btn">Open Normal App</string>
+    <string name="cd_prev_recreatable_palette">Previous Recreatable Palette</string>
+    <string name="cd_next_recreatable_palette">Next Recreatable Palette</string>
+    <string name="recreatable_view_pieces_btn">View Outfit Pieces</string>
+    <string name="palette_number_title">Palette #%1$s</string>
+    <string name="recreatable_sheet_header_badge">PALETTE #%1$s • %2$s CATEGORIES</string>
+    <string name="recreatable_sheet_subtitle">Best single item per category from your Closet</string>
+    <string name="recreatable_apply_to_match_btn">Apply to Match</string>
+    <string name="recreatable_items_count">%1$s items</string>
+    <string name="cd_garment_photo">%1$s garment photo</string>
+
+    <!-- Hidden Simple Palette / All Palettes Screen -->
+    <string name="cd_exit_all_palettes">Exit All Palettes Mode</string>
+    <string name="all_palettes_zero_matches">0 MATCHES</string>
+    <string name="all_palettes_matches_count">%1$s MATCHES</string>
+    <string name="all_palettes_all_count">ALL %1$s PALETTES</string>
+    <string name="all_palettes_search_placeholder">Search ID (e.g. 42) or color name...</string>
+    <string name="cd_search_palettes">Search palettes</string>
+    <string name="limit_349_title">Nice try!</string>
+    <string name="limit_349_body">There is a limit to the Palettes (1–348), so try 348 instead.</string>
+    <string name="limit_349_btn">#348</string>
+    <string name="all_palettes_empty_title">No Matching Palettes</string>
+    <string name="all_palettes_empty_body">Try searching another palette ID (1–348) or color name like Indigo, Sakura, or Green.</string>
+    <string name="all_palettes_clear_search_btn">Clear Search</string>
+    <string name="cd_active_palette">Active Palette</string>
+    <string name="cd_open_palette">Open Palette #%1$s</string>
+    <string name="cd_back_to_all_palettes">Back to All Palettes</string>
+    <string name="cd_exit_simple_mode">Exit Simple Palette Mode</string>
+    <string name="cd_previous_palette">Previous Palette</string>
+    <string name="cd_next_palette">Next Palette</string>
+    <string name="hidden_selected_palette">Selected Palette</string>
+    <string name="hidden_apply_palette">Apply Palette</string>
+
+    <!-- Dialogs -->
+    <string name="add_garment_title">Add to Wardrobe</string>
+    <string name="add_garment_category_label">CATEGORY</string>
+    <string name="add_garment_pigment_label">SANZO WADA PIGMENT</string>
+    <string name="add_garment_custom_hex_label">Custom Hex (e.g., #2A5A4A)</string>
+    <string name="add_garment_save_btn">Save Garment</string>
+    <string name="cd_dismiss">Close</string>
+
+    <string name="categories_dialog_title">Manage Categories</string>
+    <string name="categories_dialog_count">%1$s wardrobe classifications</string>
+    <string name="categories_dialog_placeholder">New Category (e.g. Coats)</string>
+    <string name="categories_error_empty">Please enter a category name</string>
+    <string name="categories_error_exists">Category already exists</string>
+    <string name="cd_add_category">Add Category</string>
+    <string name="cd_delete_category">Delete %1$s</string>
+
+    <string name="edit_garment_title">Edit Garment</string>
+    <string name="cd_garment_picture_preview">Garment picture preview</string>
+    <string name="edit_garment_sample_hint">Tap or drag photo to sample color</string>
+    <string name="cd_rotate_left">Rotate Left 90 degrees</string>
+    <string name="edit_garment_rotate_left">90° Left</string>
+    <string name="cd_rotate_right">Rotate Right 90 degrees</string>
+    <string name="edit_garment_rotate_right">90° Right</string>
+    <string name="edit_garment_exact_color">EXACT COLOR</string>
+    <string name="edit_garment_was_hex">WAS %1$s</string>
+    <string name="edit_garment_closest_wada">Closest Wada: %1$s • %2$s</string>
+    <string name="edit_garment_hue">HUE</string>
+    <string name="edit_garment_saturation">SATURATION</string>
+    <string name="edit_garment_brightness">BRIGHTNESS</string>
+    <string name="edit_garment_hex_label">Exact Hex Code (e.g. #4E6D53)</string>
+    <string name="edit_garment_hex_error">Enter a valid 3 or 6 digit hex color</string>
+    <string name="edit_garment_weather_fit">WEATHER FIT</string>
+    <string name="edit_garment_weather_fit_desc">Choose Warm for cold weather, or Light for warm and normal weather.</string>
+    <string name="edit_garment_thermal_light_desc">Warm &amp; normal</string>
+    <string name="edit_garment_thermal_warm_desc">Cold weather</string>
+    <string name="edit_garment_saving">Saving...</string>
+    <string name="edit_garment_save_btn">Save Changes</string>
+
+    <string name="harmony_dialog_title">Color Harmony Lore</string>
+    <string name="harmony_dialog_advice_title">Design &amp; Styling Principle</string>
+    <string name="harmony_dialog_export_btn">Export High-Res PNG Palette</string>
+
+    <string name="cd_palette_history">Palette History</string>
+    <string name="history_dialog_title">Palette History</string>
+    <string name="history_dialog_subtitle">Last 5 explored Wada combinations</string>
+    <string name="history_empty_title">No Palettes Explored Yet</string>
+    <string name="history_empty_body">Explore the Wada Dictionary or tap any garment to generate and history-log harmonious color combinations.</string>
+    <string name="history_active_badge">Active</string>
+    <string name="history_apply_btn">Apply</string>
 </resources>

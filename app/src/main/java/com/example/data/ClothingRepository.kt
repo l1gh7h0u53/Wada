@@ -173,6 +173,41 @@ class ClothingRepository(
         prefs.edit().putBoolean("show_startup_ask_prompt", enabled).apply()
     }
 
+    fun getAppLanguageTag(): String? {
+        val prefs = context.getSharedPreferences("wada_settings", Context.MODE_PRIVATE)
+        return prefs.getString(com.example.util.AppLocaleManager.PREF_LANGUAGE_KEY, null)
+    }
+
+    fun setAppLanguageTag(tag: String?) {
+        val prefs = context.getSharedPreferences("wada_settings", Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            if (tag.isNullOrBlank()) {
+                remove(com.example.util.AppLocaleManager.PREF_LANGUAGE_KEY)
+            } else {
+                putString(com.example.util.AppLocaleManager.PREF_LANGUAGE_KEY, tag)
+            }
+        }.apply()
+        com.example.util.AppLocaleManager.fromTag(tag)?.let { lang ->
+            com.example.util.WadaColorLocalizer.ensureLoaded(context, lang)
+        }
+    }
+
+    fun preloadLanguageDictionary(language: com.example.util.SupportedLanguage) {
+        com.example.util.WadaColorLocalizer.ensureLoaded(context, language)
+    }
+
+    fun resolveInitialLanguage(): com.example.util.SupportedLanguage {
+        val saved = getAppLanguageTag()
+        val locales = try {
+            context.resources.configuration.locales
+        } catch (_: Exception) {
+            null
+        }
+        val resolved = com.example.util.AppLocaleManager.resolveFromLocaleList(saved, locales)
+        com.example.util.WadaColorLocalizer.ensureLoaded(context, resolved)
+        return resolved
+    }
+
     private var cachedColors: List<WadaColor>? = null
 
     /**

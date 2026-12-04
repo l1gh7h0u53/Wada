@@ -1,25 +1,28 @@
 package com.example.util
 
+import androidx.annotation.StringRes
+import com.example.R
 import com.example.data.ClothingItem
 import com.example.data.WadaColor
 
 data class StyleTag(
     val name: String,
     val iconName: String,
-    val description: String
+    val description: String,
+    @StringRes val labelRes: Int
 )
 
 object StyleTagHelper {
 
     val POPULAR_STYLE_TAGS = listOf(
-        StyleTag("All Styles", "Dashboard", "Browse all garments across wardrobe"),
-        StyleTag("Formal", "WorkspacePremium", "Sophisticated tailored pieces and structured silhouettes"),
-        StyleTag("Casual", "Checkroom", "Relaxed everyday t-shirts, casual pants, and sneakers"),
-        StyleTag("Monochromatic", "Contrast", "Clean single-hue, charcoal, slate, and ink neutral palettes"),
-        StyleTag("Minimalist", "AutoAwesome", "Understated tones and unembellished archival essentials"),
-        StyleTag("Traditional Japanese", "Brush", "Garments pairing with classic Sanzo Wada 1930s Dento-iro archetypes"),
-        StyleTag("Workwear", "Construction", "Durable denim, chore jackets, and utilitarian earth tones"),
-        StyleTag("Evening", "DarkMode", "Deep jewel tones, midnight indigos, and luxurious dark accents")
+        StyleTag("All Styles", "Dashboard", "Browse all garments across wardrobe", R.string.style_all),
+        StyleTag("Formal", "WorkspacePremium", "Sophisticated tailored pieces and structured silhouettes", R.string.style_formal),
+        StyleTag("Casual", "Checkroom", "Relaxed everyday t-shirts, casual pants, and sneakers", R.string.style_casual),
+        StyleTag("Monochromatic", "Contrast", "Clean single-hue, charcoal, slate, and ink neutral palettes", R.string.style_monochromatic),
+        StyleTag("Minimalist", "AutoAwesome", "Understated tones and unembellished archival essentials", R.string.style_minimalist),
+        StyleTag("Traditional Japanese", "Brush", "Garments pairing with classic Sanzo Wada 1930s Dento-iro archetypes", R.string.style_traditional_japanese),
+        StyleTag("Workwear", "Construction", "Durable denim, chore jackets, and utilitarian earth tones", R.string.style_workwear),
+        StyleTag("Evening", "DarkMode", "Deep jewel tones, midnight indigos, and luxurious dark accents", R.string.style_evening)
     )
 
     /**

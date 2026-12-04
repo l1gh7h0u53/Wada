@@ -37,14 +37,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.R
 import com.example.data.ClothingItem
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
@@ -83,11 +88,16 @@ fun GarmentCard(
     onDeleteClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     traditionalColor: TraditionalWadaColor? = null,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val garmentColor = ColorUtils.parseSafeColor(item.hexColor)
     val textColor = ColorUtils.getContrastingTextColor(garmentColor)
+    val localizedCategory = remember(item.category, selectedLanguage, context) {
+        WadaColorLocalizer.localizedCategory(context, item.category)
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -150,7 +160,7 @@ fun GarmentCard(
                 if (isSwipingRight) {
                     Icon(
                         imageVector = if (item.isFavorite) Icons.Outlined.FavoriteBorder else Icons.Filled.Favorite,
-                        contentDescription = "Swipe to Favorite",
+                        contentDescription = stringResource(R.string.cd_swipe_favorite),
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier
                             .size(24.dp)
@@ -159,7 +169,7 @@ fun GarmentCard(
                 } else if (onDeleteClick != null) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
-                        contentDescription = "Swipe to Delete",
+                        contentDescription = stringResource(R.string.cd_swipe_delete),
                         tint = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier
                             .size(24.dp)
@@ -222,7 +232,7 @@ fun GarmentCard(
                             onLongClick()
                         }
                     } else null,
-                    onLongClickLabel = if (onLongClick != null) "Edit color and rotation" else null
+                    onLongClickLabel = if (onLongClick != null) stringResource(R.string.cd_edit_color_rotation) else null
                 ),
             shape = WadaShapes.OutfitPieceShape,
             colors = CardDefaults.cardColors(
@@ -249,11 +259,11 @@ fun GarmentCard(
                     val imageFile = File(item.filePath)
                     if (imageFile.exists() && imageFile.length() > 0) {
                         AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
+                            model = ImageRequest.Builder(context)
                                 .data(imageFile)
                                 .crossfade(true)
                                 .build(),
-                            contentDescription = "Garment ${item.category}",
+                            contentDescription = stringResource(R.string.cd_garment_category, localizedCategory),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -292,7 +302,9 @@ fun GarmentCard(
                     ) {
                         Icon(
                             imageVector = if (item.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = if (item.isFavorite) "Favorited" else "Favorite",
+                            contentDescription = stringResource(
+                                if (item.isFavorite) R.string.cd_favorited else R.string.cd_favorite
+                            ),
                             tint = if (item.isFavorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -311,7 +323,7 @@ fun GarmentCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Delete,
-                                contentDescription = "Delete Garment",
+                                contentDescription = stringResource(R.string.cd_delete_garment),
                                 tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -347,7 +359,7 @@ fun GarmentCard(
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
-                                    text = if (isWarm) "Warm" else "Light",
+                                    text = stringResource(if (isWarm) R.string.thermal_warm else R.string.thermal_light),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -372,7 +384,7 @@ fun GarmentCard(
                         modifier = Modifier.padding(end = 4.dp)
                     ) {
                         Text(
-                            text = item.category.uppercase(),
+                            text = localizedCategory.uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -394,7 +406,7 @@ fun GarmentCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = item.hexColor.uppercase(),
+                            text = AppLocaleManager.ltrIsolate(item.hexColor.uppercase()),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
@@ -405,6 +417,9 @@ fun GarmentCard(
                 // Traditional Wada Color Name + Auto-Tagged Primary Color Group Row
                 val resolvedGroupName = item.colorGroup.ifBlank {
                     ColorGroupClassifier.classifyHex(item.hexColor).label
+                }
+                val localizedGroupName = remember(resolvedGroupName, selectedLanguage, context) {
+                    WadaColorLocalizer.translateFamily(resolvedGroupName, selectedLanguage, context)
                 }
                 val resolvedGroupSwatch = PrimaryColorGroup.fromLabel(resolvedGroupName)?.swatchHex ?: item.hexColor
 
@@ -463,7 +478,7 @@ fun GarmentCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = resolvedGroupName,
+                                text = localizedGroupName,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,

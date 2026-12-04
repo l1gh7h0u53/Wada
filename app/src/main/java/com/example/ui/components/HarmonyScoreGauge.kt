@@ -16,10 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.SupportedLanguage
 
 /**
  * HarmonyScoreGauge visually illustrates how well the selected ensemble coordinates
@@ -30,6 +34,7 @@ import com.example.util.ColorUtils
 @Composable
 fun HarmonyScoreGauge(
     assessment: ColorUtils.HarmonyAssessment,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     modifier: Modifier = Modifier
 ) {
     val animatedProgress by animateFloatAsState(
@@ -77,7 +82,7 @@ fun HarmonyScoreGauge(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Sanzo Wada Harmony",
+                    text = stringResource(R.string.harmony_gauge_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -109,13 +114,13 @@ fun HarmonyScoreGauge(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "${assessment.scorePercent}%",
+                        text = AppLocaleManager.formatPercent(assessment.scorePercent, selectedLanguage),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "MATCH",
+                        text = stringResource(R.string.harmony_gauge_match),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

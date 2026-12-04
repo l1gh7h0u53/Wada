@@ -18,17 +18,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
-import com.example.util.PaletteExportHelper
 import com.example.util.PaletteHarmonyLore
+import com.example.util.SupportedLanguage
 import com.example.util.WadaColorRegistry
 
 /**
@@ -41,8 +44,11 @@ fun PaletteHarmonyInfoDialog(
     wadaColors: List<WadaColor>,
     lore: PaletteHarmonyLore,
     onExportPng: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN
 ) {
+    val context = LocalContext.current
+
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(28.dp),
@@ -75,7 +81,12 @@ fun PaletteHarmonyInfoDialog(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "NO. ${combination.id}",
+                                text = stringResource(
+                                    R.string.palette_no_badge,
+                                    AppLocaleManager.ltrIsolate(
+                                        AppLocaleManager.formatInteger(combination.id, selectedLanguage)
+                                    )
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -84,7 +95,7 @@ fun PaletteHarmonyInfoDialog(
                         }
 
                         Text(
-                            text = "Color Harmony Lore",
+                            text = stringResource(R.string.harmony_dialog_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -99,7 +110,7 @@ fun PaletteHarmonyInfoDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.cd_dismiss),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -120,7 +131,12 @@ fun PaletteHarmonyInfoDialog(
                     combination.colors.forEach { hex ->
                         val color = ColorUtils.parseSafeColor(hex)
                         val textCol = ColorUtils.getContrastingTextColor(color)
-                        val traditional = WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors)
+                        val traditional = WadaColorRegistry.findClosestTraditionalColor(
+                            hex,
+                            wadaColors,
+                            selectedLanguage,
+                            context
+                        )
 
                         Box(
                             modifier = Modifier
@@ -208,7 +224,7 @@ fun PaletteHarmonyInfoDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Design & Styling Principle",
+                                text = stringResource(R.string.harmony_dialog_advice_title),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -248,7 +264,7 @@ fun PaletteHarmonyInfoDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Export High-Res PNG Palette",
+                        text = stringResource(R.string.harmony_dialog_export_btn),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )

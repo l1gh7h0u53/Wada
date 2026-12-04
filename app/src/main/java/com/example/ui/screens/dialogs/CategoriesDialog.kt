@@ -16,10 +16,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.R
+import com.example.util.AppLocaleManager
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 
 /**
  * CategoriesDialog manages wardrobe categorization (e.g. Tops, Bottoms, Outerwear, Shoes).
@@ -38,8 +44,10 @@ import androidx.compose.ui.window.Dialog
 fun CategoriesDialog(
     categories: List<String>,
     onDismiss: () -> Unit,
-    onUpdateCategories: (List<String>) -> Unit
+    onUpdateCategories: (List<String>) -> Unit,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN
 ) {
+    val context = LocalContext.current
     var categoryList by remember { mutableStateOf(categories) }
     var newCategoryText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -83,13 +91,16 @@ fun CategoriesDialog(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Manage Categories",
+                            text = stringResource(R.string.categories_dialog_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${categoryList.size} wardrobe classifications",
+                            text = stringResource(
+                                R.string.categories_dialog_count,
+                                AppLocaleManager.formatInteger(categoryList.size, selectedLanguage)
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -111,7 +122,7 @@ fun CategoriesDialog(
                         },
                         placeholder = {
                             Text(
-                                text = "New Category (e.g. Coats)",
+                                text = stringResource(R.string.categories_dialog_placeholder),
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         },
@@ -132,9 +143,9 @@ fun CategoriesDialog(
                         onClick = {
                             val trimmed = newCategoryText.trim()
                             if (trimmed.isEmpty()) {
-                                errorMessage = "Please enter a category name"
+                                errorMessage = context.getString(R.string.categories_error_empty)
                             } else if (categoryList.any { it.equals(trimmed, ignoreCase = true) }) {
-                                errorMessage = "Category already exists"
+                                errorMessage = context.getString(R.string.categories_error_exists)
                             } else {
                                 val updated = categoryList + trimmed
                                 categoryList = updated
@@ -152,7 +163,7 @@ fun CategoriesDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Add,
-                            contentDescription = "Add Category",
+                            contentDescription = stringResource(R.string.cd_add_category),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -178,6 +189,7 @@ fun CategoriesDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(categoryList) { category ->
+                        val localizedLabel = WadaColorLocalizer.localizedCategory(context, category)
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -202,7 +214,7 @@ fun CategoriesDialog(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = category,
+                                        text = localizedLabel,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -219,7 +231,7 @@ fun CategoriesDialog(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Delete,
-                                            contentDescription = "Delete $category",
+                                            contentDescription = stringResource(R.string.cd_delete_category, localizedLabel),
                                             tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -253,7 +265,7 @@ fun CategoriesDialog(
                             .testTag("cancel_categories_button")
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = stringResource(R.string.action_cancel),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -277,7 +289,7 @@ fun CategoriesDialog(
                             .testTag("done_categories_button")
                     ) {
                         Text(
-                            text = "Done",
+                            text = stringResource(R.string.action_done),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )

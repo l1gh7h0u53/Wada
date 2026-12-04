@@ -23,13 +23,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 
 /**
  * WadaPaletteHistoryDialog renders a Material 3 modal bottom sheet
@@ -49,7 +56,9 @@ fun WadaPaletteHistoryDialog(
     currentCombination: WadaCombination?,
     onSelectCombination: (WadaCombination) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    wadaColors: List<WadaColor> = emptyList(),
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -86,7 +95,7 @@ fun WadaPaletteHistoryDialog(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.History,
-                                contentDescription = "Palette History",
+                                contentDescription = stringResource(R.string.cd_palette_history),
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -95,13 +104,13 @@ fun WadaPaletteHistoryDialog(
 
                     Column {
                         Text(
-                            text = "Palette History",
+                            text = stringResource(R.string.history_dialog_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Last 5 explored Wada combinations",
+                            text = stringResource(R.string.history_dialog_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -114,7 +123,7 @@ fun WadaPaletteHistoryDialog(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.testTag("close_history_sheet_button")
                 ) {
-                    Text("Done", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.action_done), style = MaterialTheme.typography.labelMedium)
                 }
             }
 
@@ -153,13 +162,13 @@ fun WadaPaletteHistoryDialog(
                         }
 
                         Text(
-                            text = "No Palettes Explored Yet",
+                            text = stringResource(R.string.history_empty_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Explore the Wada Dictionary or tap any garment to generate and history-log harmonious color combinations.",
+                            text = stringResource(R.string.history_empty_body),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -171,11 +180,13 @@ fun WadaPaletteHistoryDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    itemsIndexed(history, key = { _, item -> item.id }) { index, combo ->
+                    itemsIndexed(history, key = { _, item -> item.id }) { _, combo ->
                         val isSelected = currentCombination?.id == combo.id
 
                         HistoryPaletteItem(
                             combination = combo,
+                            wadaColors = wadaColors,
+                            selectedLanguage = selectedLanguage,
                             isSelected = isSelected,
                             onApply = {
                                 onSelectCombination(combo)
@@ -195,9 +206,19 @@ fun WadaPaletteHistoryDialog(
 @Composable
 private fun HistoryPaletteItem(
     combination: WadaCombination,
+    wadaColors: List<WadaColor>,
+    selectedLanguage: SupportedLanguage,
     isSelected: Boolean,
     onApply: () -> Unit
 ) {
+    val context = LocalContext.current
+    val localizedName = WadaColorLocalizer.localizedCombinationName(
+        combination = combination,
+        wadaColors = wadaColors,
+        language = selectedLanguage,
+        context = context
+    )
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -229,14 +250,20 @@ private fun HistoryPaletteItem(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Surface(
                         shape = WadaShapes.FilterPill,
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = "NO. ${combination.id}",
+                            text = stringResource(
+                                R.string.palette_no_badge,
+                                AppLocaleManager.ltrIsolate(
+                                    AppLocaleManager.formatInteger(combination.id, selectedLanguage)
+                                )
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -245,7 +272,7 @@ private fun HistoryPaletteItem(
                     }
 
                     Text(
-                        text = combination.name,
+                        text = localizedName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -258,7 +285,7 @@ private fun HistoryPaletteItem(
                         shape = CircleShape,
                         label = {
                             Text(
-                                "Active",
+                                stringResource(R.string.history_active_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -283,7 +310,7 @@ private fun HistoryPaletteItem(
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                     ) {
-                        Text("Apply", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.history_apply_btn), style = MaterialTheme.typography.labelMedium)
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -317,7 +344,7 @@ private fun HistoryPaletteItem(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = hex.removePrefix("#"),
+                            text = AppLocaleManager.ltrIsolate(hex.removePrefix("#").uppercase()),
                             style = MaterialTheme.typography.labelSmall,
                             color = textColor.copy(alpha = 0.9f),
                             fontWeight = FontWeight.Medium

@@ -34,22 +34,26 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
+import com.example.R
 import com.example.data.ClothingItem
 import com.example.ui.components.GarmentCard
 import com.example.ui.components.MinimalistGalleryEmptyState
 import com.example.ui.screens.dialogs.AddGarmentDialog
 import com.example.ui.screens.dialogs.EditGarmentDialog
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorGroupClassifier
 import com.example.util.ColorLoreInfo
 import com.example.util.ColorUtils
 import com.example.util.PrimaryColorGroup
 import com.example.util.StyleTagHelper
-import com.example.util.WadaColorFilterPill
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 import com.example.util.WadaColorLore
 import com.example.util.WadaColorRegistry
 import com.example.viewmodel.WardrobeViewModel
@@ -89,6 +93,7 @@ fun WardrobeClosetScreen(
     val wadaColors by viewModel.wadaColors.collectAsState()
     val selectedGarment by viewModel.selectedGarment.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
+    val selectedLanguage by viewModel.selectedLanguage.collectAsState()
 
     val selectedFilter = closetFilter.category
     val selectedStyleTag = closetFilter.styleTag
@@ -108,16 +113,23 @@ fun WardrobeClosetScreen(
     val gridState = rememberLazyGridState()
 
     // Precompute closest traditional Wada color for all garments
-    val itemWadaColors = remember(allClothing, wadaColors) {
-        allClothing.associate { it.id to WadaColorRegistry.findClosestTraditionalColor(it.hexColor, wadaColors) }
+    val itemWadaColors = remember(allClothing, wadaColors, selectedLanguage, context) {
+        allClothing.associate {
+            it.id to WadaColorRegistry.findClosestTraditionalColor(
+                it.hexColor,
+                wadaColors,
+                selectedLanguage,
+                context
+            )
+        }
     }
 
     // Resolve color lore for the current color query
-    val activeColorLore = remember(colorSearchQuery) {
+    val activeColorLore = remember(colorSearchQuery, selectedLanguage, context) {
         if (colorSearchQuery.isNotBlank()) {
-            WadaColorLore.getLoreForQuery(colorSearchQuery)
+            WadaColorLore.getLoreForQuery(colorSearchQuery, selectedLanguage, context)
         } else {
-            WadaColorLore.getLoreForQuery("wada")
+            WadaColorLore.getLoreForQuery("wada", selectedLanguage, context)
         }
     }
 
@@ -162,7 +174,7 @@ fun WardrobeClosetScreen(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Offline • Local SQLite wardrobe cache active",
+                        text = stringResource(R.string.closet_offline_badge),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -189,7 +201,7 @@ fun WardrobeClosetScreen(
                     },
                     label = {
                         Text(
-                            text = tag.name,
+                            text = stringResource(tag.labelRes),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -291,7 +303,11 @@ fun WardrobeClosetScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                             }
                             Text(
-                                text = pill.label,
+                                text = if (pill.query == null) {
+                                    stringResource(R.string.closet_all_colors_pill)
+                                } else {
+                                    pill.label
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
@@ -319,6 +335,7 @@ fun WardrobeClosetScreen(
         ColorGroupFilterRow(
             selectedGroup = selectedColorGroup,
             groupCounts = colorGroupCounts,
+            selectedLanguage = selectedLanguage,
             onGroupSelected = { viewModel.updateClosetColorGroupFilter(it) }
         )
 
@@ -352,10 +369,26 @@ fun WardrobeClosetScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
+                        val localizedGroupLabel = if (selectedColorGroup != "All") {
+                            WadaColorLocalizer.translateFamily(selectedColorGroup, selectedLanguage, context)
+                        } else {
+                            selectedColorGroup
+                        }
+                        val localizedStyleLabel = StyleTagHelper.POPULAR_STYLE_TAGS
+                            .firstOrNull { it.name.equals(selectedStyleTag, ignoreCase = true) }
+                            ?.let { stringResource(it.labelRes) }
+                            ?: selectedStyleTag
+
                         val activeFilterLabel = buildList {
-                            if (selectedColorGroup != "All") add("Group: $selectedColorGroup")
-                            if (colorSearchQuery.isNotBlank()) add("Tone: \"$colorSearchQuery\"")
-                            if (selectedStyleTag != "All Styles") add("Style: \"$selectedStyleTag\"")
+                            if (selectedColorGroup != "All") {
+                                add(stringResource(R.string.closet_filter_group, localizedGroupLabel))
+                            }
+                            if (colorSearchQuery.isNotBlank()) {
+                                add(stringResource(R.string.closet_filter_tone, colorSearchQuery))
+                            }
+                            if (selectedStyleTag != "All Styles") {
+                                add(stringResource(R.string.closet_filter_style, localizedStyleLabel))
+                            }
                         }.joinToString(" • ")
 
                         Text(
@@ -368,14 +401,17 @@ fun WardrobeClosetScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "• ${filteredList.size} found",
+                            text = stringResource(
+                                R.string.closet_found_count,
+                                AppLocaleManager.formatInteger(filteredList.size, selectedLanguage)
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
 
                     Text(
-                        text = "Reset All",
+                        text = stringResource(R.string.closet_reset_all),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -404,60 +440,75 @@ fun WardrobeClosetScreen(
             ) {
                 if (allClothing.isEmpty()) {
                     MinimalistGalleryEmptyState(
-                        title = "Your Wardrobe Gallery is Empty",
-                        subtitle = "Curate your garments into digital color archetypes. Capture via the Camera Lab or digitize tones from photos to unlock Sanzo Wada 1930s color harmony matching.",
-                        primaryButtonText = "Digitize First Garment",
+                        title = stringResource(R.string.closet_empty_title),
+                        subtitle = stringResource(R.string.closet_empty_subtitle),
+                        primaryButtonText = stringResource(R.string.outfit_empty_cta),
                         onPrimaryClick = onNavigateToDigitizer,
                         secondaryButtonText = null,
                         onSecondaryClick = null
                     )
                 } else if (selectedColorGroup != "All") {
+                    val localizedGroup = WadaColorLocalizer.translateFamily(
+                        selectedColorGroup,
+                        selectedLanguage,
+                        context
+                    )
                     MinimalistGalleryEmptyState(
-                        title = "No $selectedColorGroup Garments",
-                        subtitle = "No garments in your closet are tagged in the $selectedColorGroup color group under the current filters. Try another color group or show all colors.",
-                        primaryButtonText = "Show All Color Groups",
+                        title = stringResource(R.string.closet_no_group_title, localizedGroup),
+                        subtitle = stringResource(R.string.closet_no_group_subtitle, localizedGroup),
+                        primaryButtonText = stringResource(R.string.closet_show_all_groups),
                         onPrimaryClick = { viewModel.updateClosetColorGroupFilter("All") },
-                        secondaryButtonText = "Digitize New Piece",
+                        secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
                         onSecondaryClick = onNavigateToDigitizer
                     )
                 } else if (colorSearchQuery.isNotBlank()) {
                     MinimalistGalleryEmptyState(
-                        title = "No Garments Matching \"$colorSearchQuery\"",
-                        subtitle = "None of your current wardrobe garments align with the traditional Wada color \"$colorSearchQuery\". Try searching for another classical tone like Kon (Indigo), Moegi (Green), Yamabuki (Gold), or clear the color filter.",
-                        primaryButtonText = "Clear Color Filter",
+                        title = stringResource(R.string.closet_no_query_title, colorSearchQuery),
+                        subtitle = stringResource(R.string.closet_no_query_subtitle, colorSearchQuery),
+                        primaryButtonText = stringResource(R.string.closet_clear_color_filter),
                         onPrimaryClick = {
                             viewModel.updateClosetColorQuery("")
                             showColorLore = false
                         },
-                        secondaryButtonText = "Digitize New Piece",
+                        secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
                         onSecondaryClick = onNavigateToDigitizer
                     )
                 } else if (selectedStyleTag != "All Styles") {
+                    val localizedStyle = StyleTagHelper.POPULAR_STYLE_TAGS
+                        .firstOrNull { it.name.equals(selectedStyleTag, ignoreCase = true) }
+                        ?.let { stringResource(it.labelRes) }
+                        ?: selectedStyleTag
                     MinimalistGalleryEmptyState(
-                        title = "No $selectedStyleTag Pieces",
-                        subtitle = "You don't have any garments tagged as $selectedStyleTag yet. Try switching to 'All Styles' or digitize a new piece.",
-                        primaryButtonText = "Show All Styles",
+                        title = stringResource(R.string.closet_no_style_title, localizedStyle),
+                        subtitle = stringResource(R.string.closet_no_style_subtitle, localizedStyle),
+                        primaryButtonText = stringResource(R.string.closet_show_all_styles),
                         onPrimaryClick = { viewModel.updateClosetStyleTagFilter("All Styles") },
-                        secondaryButtonText = "Digitize New Piece",
+                        secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
                         onSecondaryClick = onNavigateToDigitizer
                     )
                 } else {
+                    val localizedCat = WadaColorLocalizer.localizedCategory(context, selectedFilter)
                     MinimalistGalleryEmptyState(
-                        title = if (selectedFilter == "Favorites") "No Favorite Pieces Yet" else "No $selectedFilter Pieces Found",
-                        subtitle = if (selectedFilter == "Favorites")
-                            "Tap the heart icon on any garment in your wardrobe to pin it to your curated favorites collection."
-                        else
-                            "No garments matching '$selectedFilter' are currently in your collection. Try switching filter tabs or digitize a new piece.",
-                        primaryButtonText = "Digitize New Piece",
+                        title = if (selectedFilter == "Favorites") {
+                            stringResource(R.string.closet_no_favorites_title)
+                        } else {
+                            stringResource(R.string.closet_no_cat_title, localizedCat)
+                        },
+                        subtitle = if (selectedFilter == "Favorites") {
+                            stringResource(R.string.closet_no_favorites_subtitle)
+                        } else {
+                            stringResource(R.string.closet_no_cat_subtitle, localizedCat)
+                        },
+                        primaryButtonText = stringResource(R.string.closet_digitize_new_piece),
                         onPrimaryClick = onNavigateToDigitizer,
-                        secondaryButtonText = "Show All Garments",
+                        secondaryButtonText = stringResource(R.string.closet_show_all_garments),
                         onSecondaryClick = { viewModel.updateClosetCategoryFilter("All") }
                     )
                 }
             }
         } else {
             Text(
-                text = "Hold any garment to edit exact color & photo rotation",
+                text = stringResource(R.string.closet_long_press_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 modifier = Modifier
@@ -498,6 +549,7 @@ fun WardrobeClosetScreen(
                         onDeleteClick = { itemPendingDelete = item },
                         onLongClick = { itemPendingEdit = item },
                         traditionalColor = itemWadaColors[item.id],
+                        selectedLanguage = selectedLanguage,
                         modifier = Modifier
                             .animateItem()
                             .graphicsLayer {
@@ -525,19 +577,24 @@ fun WardrobeClosetScreen(
 
     // Deletion Confirmation Dialog
     itemPendingDelete?.let { item ->
+        val localizedCat = WadaColorLocalizer.localizedCategory(context, item.category)
         AlertDialog(
             onDismissRequest = { itemPendingDelete = null },
             shape = RoundedCornerShape(24.dp),
             title = {
                 Text(
-                    text = "Delete Garment?",
+                    text = stringResource(R.string.closet_delete_dialog_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    text = "Are you sure you want to remove this ${item.category} item (${item.hexColor}) from your digital wardrobe? This action cannot be undone.",
+                    text = stringResource(
+                        R.string.closet_delete_dialog_body,
+                        localizedCat,
+                        AppLocaleManager.ltrIsolate(item.hexColor)
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -554,7 +611,7 @@ fun WardrobeClosetScreen(
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     )
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
@@ -562,7 +619,7 @@ fun WardrobeClosetScreen(
                     onClick = { itemPendingDelete = null },
                     shape = CircleShape
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -583,9 +640,14 @@ fun WardrobeClosetScreen(
                     thermalType = thermalType
                 ) {
                     itemPendingEdit = null
-                    Toast.makeText(context, "Updated garment details", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.toast_updated_garment),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
-            }
+            },
+            selectedLanguage = selectedLanguage
         )
     }
 }
@@ -609,7 +671,7 @@ private fun WadaColorSearchBar(
         onValueChange = onQueryChange,
         placeholder = {
             Text(
-                text = "Filter by Wada color (Kon, Moegi, Yamabuki)...",
+                text = stringResource(R.string.closet_search_placeholder),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 maxLines = 1
@@ -618,7 +680,7 @@ private fun WadaColorSearchBar(
         leadingIcon = {
             Icon(
                 imageVector = Icons.Filled.Search,
-                contentDescription = "Search Wada Colors",
+                contentDescription = stringResource(R.string.cd_search_wada_colors),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )
@@ -632,7 +694,7 @@ private fun WadaColorSearchBar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Info,
-                        contentDescription = "Color Lore Info",
+                        contentDescription = stringResource(R.string.cd_color_lore_info),
                         tint = if (isLoreActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
@@ -645,7 +707,7 @@ private fun WadaColorSearchBar(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Clear search",
+                            contentDescription = stringResource(R.string.cd_clear_search),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -743,7 +805,7 @@ private fun ColorLoreInfoPanel(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close Lore",
+                        contentDescription = stringResource(R.string.cd_close_lore),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
@@ -754,7 +816,7 @@ private fun ColorLoreInfoPanel(
 
             // Historical Era
             Text(
-                text = "Era: ${lore.era}",
+                text = stringResource(R.string.lore_era_prefix, lore.era),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.secondary
@@ -793,7 +855,7 @@ private fun ColorLoreInfoPanel(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Wada Styling: ${lore.wadaStylingNote}",
+                        text = stringResource(R.string.lore_wada_styling_prefix, lore.wadaStylingNote),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -812,6 +874,7 @@ private fun LazyGridFilterChips(
     selected: String,
     onSelectedChange: (String) -> Unit
 ) {
+    val context = LocalContext.current
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth()
@@ -832,7 +895,7 @@ private fun LazyGridFilterChips(
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                         Text(
-                            text = option,
+                            text = WadaColorLocalizer.localizedCategory(context, option),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -862,8 +925,10 @@ private fun LazyGridFilterChips(
 private fun ColorGroupFilterRow(
     selectedGroup: String,
     groupCounts: Map<String, Int>,
+    selectedLanguage: SupportedLanguage,
     onGroupSelected: (String) -> Unit
 ) {
+    val context = LocalContext.current
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
@@ -877,7 +942,7 @@ private fun ColorGroupFilterRow(
                 onClick = { onGroupSelected("All") },
                 label = {
                     Text(
-                        text = "All Groups",
+                        text = stringResource(R.string.filter_all_groups),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -900,7 +965,12 @@ private fun ColorGroupFilterRow(
         items(PrimaryColorGroup.entries) { group ->
             val count = groupCounts[group.label] ?: 0
             val isSelected = selectedGroup.equals(group.label, ignoreCase = true)
-            val labelText = if (count > 0) "${group.label} ($count)" else group.label
+            val translatedGroup = WadaColorLocalizer.translateFamily(group.label, selectedLanguage, context)
+            val labelText = if (count > 0) {
+                "$translatedGroup (${AppLocaleManager.formatInteger(count, selectedLanguage)})"
+            } else {
+                translatedGroup
+            }
 
             FilterChip(
                 selected = isSelected,

@@ -42,9 +42,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntOffset
@@ -52,10 +54,14 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.data.ClothingItem
 import com.example.data.WadaColor
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 import com.example.util.WadaColorRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,8 +78,10 @@ fun EditGarmentDialog(
     item: ClothingItem,
     wadaColors: List<WadaColor>,
     onDismiss: () -> Unit,
-    onSave: (newHexColor: String, rotationDegrees: Int, thermalType: String) -> Unit
+    onSave: (newHexColor: String, rotationDegrees: Int, thermalType: String) -> Unit,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN
 ) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -140,9 +148,9 @@ fun EditGarmentDialog(
         value = value.coerceIn(0f, 1f)
     )
     val currentHex = ColorUtils.toHexString(currentColor)
-    val closestWadaColor = remember(currentHex, wadaColors) {
+    val closestWadaColor = remember(currentHex, wadaColors, selectedLanguage, context) {
         if (wadaColors.isEmpty()) null
-        else WadaColorRegistry.findClosestTraditionalColor(currentHex, wadaColors)
+        else WadaColorRegistry.findClosestTraditionalColor(currentHex, wadaColors, selectedLanguage, context)
     }
 
     // Helper to update HSV & Hex from an ARGB pixel integer
@@ -234,7 +242,7 @@ fun EditGarmentDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Edit Garment",
+                            text = stringResource(R.string.edit_garment_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -244,7 +252,7 @@ fun EditGarmentDialog(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = item.category.uppercase(),
+                                text = WadaColorLocalizer.localizedCategory(context, item.category).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -262,7 +270,7 @@ fun EditGarmentDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.cd_dismiss),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -325,7 +333,7 @@ fun EditGarmentDialog(
                     ) {
                         Image(
                             bitmap = imageBitmap,
-                            contentDescription = "Garment picture preview",
+                            contentDescription = stringResource(R.string.cd_garment_picture_preview),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -384,7 +392,7 @@ fun EditGarmentDialog(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "Tap or drag photo to sample color",
+                                    text = stringResource(R.string.edit_garment_sample_hint),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -410,11 +418,11 @@ fun EditGarmentDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.RotateLeft,
-                                contentDescription = "Rotate Left 90 degrees",
+                                contentDescription = stringResource(R.string.cd_rotate_left),
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("90° Left", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.edit_garment_rotate_left), style = MaterialTheme.typography.labelMedium)
                         }
 
                         Surface(
@@ -424,7 +432,9 @@ fun EditGarmentDialog(
                             modifier = Modifier.testTag("edit_garment_angle_badge")
                         ) {
                             Text(
-                                text = "${rotationDegrees}°",
+                                text = AppLocaleManager.ltrIsolate(
+                                    "${AppLocaleManager.formatInteger(rotationDegrees, selectedLanguage)}°"
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (rotationDegrees == 0) {
@@ -444,11 +454,11 @@ fun EditGarmentDialog(
                                 .heightIn(min = 40.dp)
                                 .testTag("edit_garment_rotate_right_btn")
                         ) {
-                            Text("90° Right", style = MaterialTheme.typography.labelMedium)
+                            Text(stringResource(R.string.edit_garment_rotate_right), style = MaterialTheme.typography.labelMedium)
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.RotateRight,
-                                contentDescription = "Rotate Right 90 degrees",
+                                contentDescription = stringResource(R.string.cd_rotate_right),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -460,7 +470,7 @@ fun EditGarmentDialog(
 
                 // Exact Color Section
                 Text(
-                    text = "EXACT COLOR",
+                    text = stringResource(R.string.edit_garment_exact_color),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -487,7 +497,10 @@ fun EditGarmentDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "WAS ${item.hexColor.uppercase()}",
+                            text = stringResource(
+                                R.string.edit_garment_was_hex,
+                                AppLocaleManager.ltrIsolate(item.hexColor.uppercase())
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = origTextCol.copy(alpha = 0.85f)
@@ -502,7 +515,7 @@ fun EditGarmentDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = currentHex,
+                            text = AppLocaleManager.ltrIsolate(currentHex),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = newTextCol
@@ -533,7 +546,11 @@ fun EditGarmentDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Closest Wada: ${trad.wadaName} • ${trad.japaneseKanji}",
+                                text = stringResource(
+                                    R.string.edit_garment_closest_wada,
+                                    trad.wadaName,
+                                    trad.japaneseKanji
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -546,8 +563,10 @@ fun EditGarmentDialog(
 
                 // Hue Gradient Slider (0° - 360°)
                 HsvGradientSlider(
-                    label = "HUE",
-                    valueText = "${hue.roundToInt()}°",
+                    label = stringResource(R.string.edit_garment_hue),
+                    valueText = AppLocaleManager.ltrIsolate(
+                        "${AppLocaleManager.formatInteger(hue.roundToInt(), selectedLanguage)}°"
+                    ),
                     fraction = (hue / 360f).coerceIn(0f, 1f),
                     gradientColors = listOf(
                         Color.Red,
@@ -568,8 +587,8 @@ fun EditGarmentDialog(
 
                 // Saturation Gradient Slider (0% - 100%)
                 HsvGradientSlider(
-                    label = "SATURATION",
-                    valueText = "${(saturation * 100f).roundToInt()}%",
+                    label = stringResource(R.string.edit_garment_saturation),
+                    valueText = AppLocaleManager.formatPercent((saturation * 100f).roundToInt(), selectedLanguage),
                     fraction = saturation.coerceIn(0f, 1f),
                     gradientColors = listOf(
                         Color.hsv(hue.coerceIn(0f, 360f), 0f, value.coerceIn(0f, 1f)),
@@ -585,8 +604,8 @@ fun EditGarmentDialog(
 
                 // Brightness Gradient Slider (0% - 100%)
                 HsvGradientSlider(
-                    label = "BRIGHTNESS",
-                    valueText = "${(value * 100f).roundToInt()}%",
+                    label = stringResource(R.string.edit_garment_brightness),
+                    valueText = AppLocaleManager.formatPercent((value * 100f).roundToInt(), selectedLanguage),
                     fraction = value.coerceIn(0f, 1f),
                     gradientColors = listOf(
                         Color.Black,
@@ -629,11 +648,11 @@ fun EditGarmentDialog(
                             isHexError = true
                         }
                     },
-                    label = { Text("Exact Hex Code (e.g. #4E6D53)") },
+                    label = { Text(stringResource(R.string.edit_garment_hex_label)) },
                     singleLine = true,
                     isError = isHexError,
                     supportingText = if (isHexError) {
-                        { Text("Enter a valid 3 or 6 digit hex color") }
+                        { Text(stringResource(R.string.edit_garment_hex_error)) }
                     } else null,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -647,14 +666,14 @@ fun EditGarmentDialog(
 
                 // Weather Fit Toggle: Light (warm & normal weather) vs Warm (cold weather)
                 Text(
-                    text = "WEATHER FIT",
+                    text = stringResource(R.string.edit_garment_weather_fit),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Choose Warm for cold weather, or Light for warm and normal weather.",
+                    text = stringResource(R.string.edit_garment_weather_fit_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -704,12 +723,12 @@ fun EditGarmentDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(
-                                text = "Light",
+                                text = stringResource(R.string.thermal_light),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isLightSelected) FontWeight.Bold else FontWeight.Medium
                             )
                             Text(
-                                text = "Warm & normal",
+                                text = stringResource(R.string.edit_garment_thermal_light_desc),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isLightSelected) {
                                     MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
@@ -757,12 +776,12 @@ fun EditGarmentDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(
-                                text = "Warm",
+                                text = stringResource(R.string.thermal_warm),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (isWarmSelected) FontWeight.Bold else FontWeight.Medium
                             )
                             Text(
-                                text = "Cold weather",
+                                text = stringResource(R.string.edit_garment_thermal_warm_desc),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isWarmSelected) {
                                     MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
@@ -787,7 +806,7 @@ fun EditGarmentDialog(
                         shape = CircleShape,
                         modifier = Modifier.testTag("edit_garment_cancel_btn")
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.action_cancel))
                     }
 
                     Spacer(modifier = Modifier.width(10.dp))
@@ -810,7 +829,7 @@ fun EditGarmentDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Saving...")
+                            Text(stringResource(R.string.edit_garment_saving))
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.Check,
@@ -818,7 +837,7 @@ fun EditGarmentDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save Changes")
+                            Text(stringResource(R.string.edit_garment_save_btn))
                         }
                     }
                 }

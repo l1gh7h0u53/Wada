@@ -1,12 +1,15 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -356,16 +359,16 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Toggle Weather Fit to Warm
-        composeTestRule.onNodeWithTag("edit_garment_thermal_warm_btn").performClick()
+        composeTestRule.onNodeWithTag("edit_garment_thermal_warm_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         // Edit exact hex color
-        composeTestRule.onNodeWithTag("edit_garment_hex_input").performClick()
+        composeTestRule.onNodeWithTag("edit_garment_hex_input").performScrollTo().performClick()
         composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("edit_garment_hex_input"))
             .performTextInput("")
 
         // Save changes
-        composeTestRule.onNodeWithTag("edit_garment_save_btn").performClick()
+        composeTestRule.onNodeWithTag("edit_garment_save_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         assertEquals("#1E2C3D", savedHex)
@@ -391,7 +394,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("startup_ask_closet_button").assertExists()
 
         // Choosing Palettes opens RecreatablePalettesScreen with friendly empty state
-        composeTestRule.onNodeWithTag("startup_ask_palettes_button").performClick()
+        composeTestRule.onNodeWithTag("startup_ask_palettes_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("recreatable_palettes_screen").assertExists()
         composeTestRule.onNodeWithTag("recreatable_palettes_empty_state").assertExists()
@@ -404,8 +407,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("nav_settings").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("startup_ask_prompt_switch").assertExists()
-        composeTestRule.onNodeWithTag("startup_ask_prompt_switch").performClick()
+        composeTestRule.onNodeWithTag("startup_ask_prompt_switch").performScrollTo().assertExists().performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(false, viewModel.showStartupAskPrompt.value)
@@ -419,7 +421,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Choosing Closet enters the normal 4-tab view
-        composeTestRule.onNodeWithTag("startup_ask_closet_button").performClick()
+        composeTestRule.onNodeWithTag("startup_ask_closet_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("startup_ask_screen").assertDoesNotExist()
 
@@ -454,7 +456,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Enter Closet/Normal App
-        composeTestRule.onNodeWithTag("startup_ask_closet_button").performClick()
+        composeTestRule.onNodeWithTag("startup_ask_closet_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("startup_ask_screen").assertDoesNotExist()
         composeTestRule.onNodeWithTag("match_screen_looks_icon").assertExists()
@@ -472,7 +474,7 @@ class ExampleRobolectricTest {
 
         // If user disables the prompt in Settings, background/reopen should NOT reset back to Ask Window
         viewModel.setShowStartupAskPrompt(false)
-        composeTestRule.onNodeWithTag("startup_ask_closet_button").performClick()
+        composeTestRule.onNodeWithTag("startup_ask_closet_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.runOnUiThread {
             lifecycleRegistry.handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_STOP)
@@ -535,7 +537,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("match_screen_looks_icon").assertDoesNotExist()
 
         // 3. Choose Closet / Normal App -> Back gesture returns to Ask Window
-        composeTestRule.onNodeWithTag("startup_ask_closet_button").performClick()
+        composeTestRule.onNodeWithTag("startup_ask_closet_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("match_screen_looks_icon").assertExists()
 
@@ -576,7 +578,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("all_palettes_sort_frequent_chip").assertExists()
         composeTestRule.onNodeWithTag("all_palettes_sort_hue_chip").assertExists()
         composeTestRule.onNodeWithTag("hidden_palette_card_1").assertExists()
-        composeTestRule.onNodeWithTag("palette_preview_bar_1").assertExists()
+        composeTestRule.onNodeWithTag("palette_preview_bar_1", useUnmergedTree = true).assertExists()
 
         // Toggle Most Frequent Colors and Color Hue sort pills cleanly
         composeTestRule.onNodeWithTag("all_palettes_sort_frequent_chip").performClick()
@@ -637,6 +639,113 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("palette_detail_back_btn").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("all_palettes_list").assertExists()
+    }
+
+    @Test
+    fun testStartupLanguageSelectorSearchesSwitchesToArabicRtl() {
+        var observedDirection: androidx.compose.ui.unit.LayoutDirection? = null
+        var observedContext: Context? = null
+
+        composeTestRule.setContent {
+            MainScreen(viewModel = viewModel)
+            val lang by viewModel.selectedLanguage.collectAsState()
+            com.example.util.ProvideAppLocale(selectedLanguage = lang) {
+                observedDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+                observedContext = androidx.compose.ui.platform.LocalContext.current
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Pill-shaped Language button exists on Startup Ask window
+        composeTestRule.onNodeWithTag("startup_ask_screen").assertExists()
+        composeTestRule.onNodeWithTag("startup_language_pill_button").assertExists().performClick()
+        composeTestRule.waitForIdle()
+
+        // Searchable Language Selector screen opens
+        composeTestRule.onNodeWithTag("language_selector_screen").assertExists()
+        composeTestRule.onNodeWithTag("language_search_input").performTextInput("Arabic")
+        composeTestRule.waitForIdle()
+
+        // Select Arabic
+        composeTestRule.onNodeWithTag("language_row_ar").assertExists().performClick()
+        composeTestRule.waitForIdle()
+
+        // Selector closes, Arabic is persisted, LayoutDirection mirrors to RTL, and Arabic resources load
+        composeTestRule.onNodeWithTag("language_selector_screen").assertDoesNotExist()
+        assertEquals(com.example.util.SupportedLanguage.AR, viewModel.selectedLanguage.value)
+        assertEquals(androidx.compose.ui.unit.LayoutDirection.Rtl, observedDirection)
+
+        val arabicStartupTitle = observedContext!!.getString(R.string.startup_title)
+        composeTestRule.onNode(androidx.compose.ui.test.hasText(arabicStartupTitle)).assertExists()
+    }
+
+    @Test
+    fun testSettingsLanguageSwitchToJapaneseLocalizesSettings() {
+        var observedDirection: androidx.compose.ui.unit.LayoutDirection? = null
+        var observedContext: Context? = null
+
+        composeTestRule.setContent {
+            MainScreen(viewModel = viewModel, initialBypassStartupPrompt = true)
+            val lang by viewModel.selectedLanguage.collectAsState()
+            com.example.util.ProvideAppLocale(selectedLanguage = lang) {
+                observedDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+                observedContext = androidx.compose.ui.platform.LocalContext.current
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Navigate to Settings and open Language Selector via Settings card
+        composeTestRule.onNodeWithTag("nav_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_language_card").assertExists().performClick()
+        composeTestRule.waitForIdle()
+
+        // Search for Japanese and select it
+        composeTestRule.onNodeWithTag("language_selector_screen").assertExists()
+        composeTestRule.onNodeWithTag("language_search_input").performTextInput("日本語")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("language_row_ja").assertExists().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(com.example.util.SupportedLanguage.JA, viewModel.selectedLanguage.value)
+        assertEquals(androidx.compose.ui.unit.LayoutDirection.Ltr, observedDirection)
+
+        val japaneseSettingsTitle = observedContext!!.getString(R.string.settings_title)
+        composeTestRule.onNode(androidx.compose.ui.test.hasText(japaneseSettingsTitle)).assertExists()
+    }
+
+    @Test
+    fun testJapanesePaletteDetailPreservesKanjiBadge() {
+        val sampleCombos = listOf(
+            com.example.data.WadaCombination(id = 1, name = "Classic", colors = listOf("#1D2A44", "#E5BFB1"), part = 1, description = "")
+        )
+        val sampleColors = listOf(
+            com.example.data.WadaColor(index = 1, name = "Deep Indigo", hex = "#1D2A44", combinations = listOf(1)),
+            com.example.data.WadaColor(index = 2, name = "Hermosa Pink", hex = "#E5BFB1", combinations = listOf(1))
+        )
+
+        composeTestRule.setContent {
+            com.example.util.ProvideAppLocale(selectedLanguage = com.example.util.SupportedLanguage.JA) {
+                com.example.ui.screens.palette.HiddenSimplePaletteScreen(
+                    combinations = sampleCombos,
+                    wadaColors = sampleColors,
+                    selectedCombination = null,
+                    onSelectPalette = {},
+                    onExit = {},
+                    startInListView = false,
+                    selectedLanguage = com.example.util.SupportedLanguage.JA
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val jaIndigo = com.example.util.WadaColorRegistry.findClosestTraditionalColor(
+            "#1D2A44",
+            sampleColors,
+            com.example.util.SupportedLanguage.JA
+        )
+        composeTestRule.onNode(androidx.compose.ui.test.hasText(jaIndigo.wadaName)).assertExists()
+        composeTestRule.onNode(androidx.compose.ui.test.hasText("Kon • 紺")).assertExists()
     }
 }
 

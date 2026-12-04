@@ -36,9 +36,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 
 /**
  * Data model representing a navigation tab item in the Expressive Bottom Bar.
@@ -71,25 +73,25 @@ fun ExpressiveBottomBar(
 ) {
     val items = listOf(
         ExpressiveNavItem(
-            title = "Match",
+            title = stringResource(R.string.nav_match),
             selectedIcon = Icons.Filled.AutoAwesome,
             unselectedIcon = Icons.Filled.AutoAwesome,
             testTag = "nav_match"
         ),
         ExpressiveNavItem(
-            title = "Closet",
+            title = stringResource(R.string.nav_closet),
             selectedIcon = Icons.Filled.Checkroom,
             unselectedIcon = Icons.Outlined.Checkroom,
             testTag = "nav_closet"
         ),
         ExpressiveNavItem(
-            title = "Digitize",
+            title = stringResource(R.string.nav_digitize),
             selectedIcon = Icons.Filled.PhotoCamera,
             unselectedIcon = Icons.Outlined.PhotoCamera,
             testTag = "digitize_fab"
         ),
         ExpressiveNavItem(
-            title = "Settings",
+            title = stringResource(R.string.nav_settings),
             selectedIcon = Icons.Filled.Settings,
             unselectedIcon = Icons.Outlined.Settings,
             testTag = "nav_settings"

@@ -24,10 +24,12 @@ import com.example.ui.screens.digitizer.DigitizerStudioScreen
 import com.example.ui.screens.outfit.OutfitCanvasScreen
 import com.example.ui.screens.palette.HiddenSimplePaletteScreen
 import com.example.ui.screens.palette.RecreatablePalettesScreen
+import com.example.ui.screens.settings.LanguageSelectorScreen
 import com.example.ui.screens.settings.SettingsScreen
 import com.example.ui.screens.startup.StartupAskScreen
 import com.example.ui.screens.wardrobe.WardrobeClosetScreen
 import com.example.ui.theme.WadaTheme
+import com.example.util.ProvideAppLocale
 import com.example.viewmodel.WardrobeViewModel
 
 private enum class LaunchStage {
@@ -63,6 +65,7 @@ fun MainScreen(
     val allClothing by viewModel.allClothing.collectAsState()
     val recreatablePalettes by viewModel.recreatablePalettes.collectAsState()
     val showStartupAskPrompt by viewModel.showStartupAskPrompt.collectAsState()
+    val selectedLanguage by viewModel.selectedLanguage.collectAsState()
 
     // Launch stage: Ask Window on startup & on reopen from background (unless disabled in Settings)
     var launchStage by rememberSaveable {
@@ -80,6 +83,9 @@ fun MainScreen(
 
     // Easter Egg: Hidden Simple Palette Mode state (unlocked via 7 taps on Looks icon)
     var showHiddenSimplePaletteMode by rememberSaveable { mutableStateOf(false) }
+
+    // Searchable 28-language selector overlay (accessible from Startup Ask & Settings)
+    var showLanguageSelector by rememberSaveable { mutableStateOf(false) }
 
     // Re-show the "What would you like to open?" ask window every time the user backgrounds
     // and reopens the app (while ignoring configuration changes like screen rotation).
@@ -101,6 +107,7 @@ fun MainScreen(
                         wasStoppedInBackground = false
                         if (!initialBypassStartupPrompt && viewModel.showStartupAskPrompt.value) {
                             showHiddenSimplePaletteMode = false
+                            showLanguageSelector = false
                             launchStage = LaunchStage.ASK_WINDOW
                         }
                     }
@@ -122,20 +129,25 @@ fun MainScreen(
         else -> isSystemDark
     }
 
-    BackHandler(enabled = showHiddenSimplePaletteMode) {
+    BackHandler(enabled = showLanguageSelector) {
+        showLanguageSelector = false
+    }
+
+    BackHandler(enabled = !showLanguageSelector && showHiddenSimplePaletteMode) {
         showHiddenSimplePaletteMode = false
     }
 
-    BackHandler(enabled = !showHiddenSimplePaletteMode && (launchStage == LaunchStage.RECREATABLE_PALETTES || launchStage == LaunchStage.ALL_PALETTES)) {
+    BackHandler(enabled = !showLanguageSelector && !showHiddenSimplePaletteMode && (launchStage == LaunchStage.RECREATABLE_PALETTES || launchStage == LaunchStage.ALL_PALETTES)) {
         launchStage = LaunchStage.ASK_WINDOW
     }
 
-    BackHandler(enabled = !showHiddenSimplePaletteMode && launchStage == LaunchStage.NORMAL_APP && activeTab != 0) {
+    BackHandler(enabled = !showLanguageSelector && !showHiddenSimplePaletteMode && launchStage == LaunchStage.NORMAL_APP && activeTab != 0) {
         activeTab = 0
     }
 
     BackHandler(
-        enabled = !showHiddenSimplePaletteMode &&
+        enabled = !showLanguageSelector &&
+            !showHiddenSimplePaletteMode &&
             launchStage == LaunchStage.NORMAL_APP &&
             activeTab == 0 &&
             !initialBypassStartupPrompt &&
@@ -144,41 +156,44 @@ fun MainScreen(
         launchStage = LaunchStage.ASK_WINDOW
     }
 
-    WadaTheme(
-        wadaCombination = selectedCombination,
-        darkTheme = useDarkTheme,
-        useMonet = monetMode == "MONET"
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+    ProvideAppLocale(selectedLanguage = selectedLanguage) {
+        WadaTheme(
+            wadaCombination = selectedCombination,
+            darkTheme = useDarkTheme,
+            useMonet = monetMode == "MONET"
         ) {
-            when (launchStage) {
-                LaunchStage.ASK_WINDOW -> {
-                    val previewHexes = recreatablePalettes
-                        .firstOrNull { it.combination.colors.distinct().size >= 2 }
-                        ?.combination?.colors
-                        ?: selectedCombination?.colors?.takeIf { it.distinct().size >= 2 }
-                        ?: wadaCombinations.firstOrNull { it.colors.distinct().size >= 2 }?.colors
-                        ?: listOf("#1D2A44", "#E5BFB1", "#4E6D53")
-                    val catalogDisplayCount = maxOf(
-                        wadaCombinations.size,
-                        wadaCombinations.maxOfOrNull { it.id } ?: 0
-                    )
-                    StartupAskScreen(
-                        recreatablePaletteCount = recreatablePalettes.size,
-                        totalPaletteCount = catalogDisplayCount,
-                        closetItemCount = allClothing.size,
-                        previewPaletteHexes = previewHexes,
-                        onChoosePalettes = { launchStage = LaunchStage.RECREATABLE_PALETTES },
-                        onChooseAllPalettes = { launchStage = LaunchStage.ALL_PALETTES },
-                        onChooseCloset = {
-                            activeTab = 0
-                            launchStage = LaunchStage.NORMAL_APP
-                        }
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
+                when (launchStage) {
+                    LaunchStage.ASK_WINDOW -> {
+                        val previewHexes = recreatablePalettes
+                            .firstOrNull { it.combination.colors.distinct().size >= 2 }
+                            ?.combination?.colors
+                            ?: selectedCombination?.colors?.takeIf { it.distinct().size >= 2 }
+                            ?: wadaCombinations.firstOrNull { it.colors.distinct().size >= 2 }?.colors
+                            ?: listOf("#1D2A44", "#E5BFB1", "#4E6D53")
+                        val catalogDisplayCount = maxOf(
+                            wadaCombinations.size,
+                            wadaCombinations.maxOfOrNull { it.id } ?: 0
+                        )
+                        StartupAskScreen(
+                            recreatablePaletteCount = recreatablePalettes.size,
+                            totalPaletteCount = catalogDisplayCount,
+                            closetItemCount = allClothing.size,
+                            previewPaletteHexes = previewHexes,
+                            selectedLanguage = selectedLanguage,
+                            onOpenLanguageSelector = { showLanguageSelector = true },
+                            onChoosePalettes = { launchStage = LaunchStage.RECREATABLE_PALETTES },
+                            onChooseAllPalettes = { launchStage = LaunchStage.ALL_PALETTES },
+                            onChooseCloset = {
+                                activeTab = 0
+                                launchStage = LaunchStage.NORMAL_APP
+                            }
+                        )
+                    }
 
                 LaunchStage.RECREATABLE_PALETTES -> {
                     RecreatablePalettesScreen(
@@ -200,7 +215,8 @@ fun MainScreen(
                         },
                         onBackToAsk = {
                             launchStage = LaunchStage.ASK_WINDOW
-                        }
+                        },
+                        selectedLanguage = selectedLanguage
                     )
                 }
 
@@ -219,7 +235,8 @@ fun MainScreen(
                         onBack = {
                             launchStage = LaunchStage.ASK_WINDOW
                         },
-                        startInListView = true
+                        startInListView = true,
+                        selectedLanguage = selectedLanguage
                     )
                 }
 
@@ -252,7 +269,8 @@ fun MainScreen(
                                 onDigitizeSuccess = { activeTab = 0 }
                             )
                             3 -> SettingsScreen(
-                                viewModel = viewModel
+                                viewModel = viewModel,
+                                onOpenLanguageSelector = { showLanguageSelector = true }
                             )
                         }
                     }
@@ -278,9 +296,27 @@ fun MainScreen(
                                 viewModel.selectCombination(combo)
                             },
                             onExit = { showHiddenSimplePaletteMode = false },
-                            startInListView = false
+                            startInListView = false,
+                            selectedLanguage = selectedLanguage
                         )
                     }
+                }
+            }
+
+                // Full-screen searchable Language Selector overlay
+                AnimatedVisibility(
+                    visible = showLanguageSelector,
+                    enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 8 },
+                    exit = fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 8 }
+                ) {
+                    LanguageSelectorScreen(
+                        selectedLanguage = selectedLanguage,
+                        onSelectLanguage = { lang ->
+                            viewModel.setAppLanguage(lang)
+                            showLanguageSelector = false
+                        },
+                        onBack = { showLanguageSelector = false }
+                    )
                 }
             }
         }

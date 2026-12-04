@@ -409,4 +409,167 @@ class ExampleUnitTest {
       com.example.util.WadaColorRegistry.sortCombinations(reversedForHue, wadaColors, com.example.util.PaletteSortMode.COLOR_HUE).map { it.id }
     )
   }
+
+  @Test
+  fun localeResolution_matchesDeviceLocalesAndFallbacksCorrectly() {
+    assertEquals(28, com.example.util.SupportedLanguage.entries.size)
+
+    // Saved preference overrides device locale
+    assertEquals(
+      com.example.util.SupportedLanguage.JA,
+      com.example.util.AppLocaleManager.resolveLanguage("ja", java.util.Locale.ENGLISH)
+    )
+
+    // Chinese Traditional & Simplified disambiguation
+    assertEquals(
+      com.example.util.SupportedLanguage.ZH_HANT,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.TRADITIONAL_CHINESE)
+    )
+    assertEquals(
+      com.example.util.SupportedLanguage.ZH_HANT,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.forLanguageTag("zh-HK"))
+    )
+    assertEquals(
+      com.example.util.SupportedLanguage.ZH_HANS,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.SIMPLIFIED_CHINESE)
+    )
+
+    // Filipino/Tagalog & Norwegian variants
+    assertEquals(
+      com.example.util.SupportedLanguage.FIL,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.forLanguageTag("tl-PH"))
+    )
+    assertEquals(
+      com.example.util.SupportedLanguage.NB,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.forLanguageTag("nn-NO"))
+    )
+    assertEquals(
+      com.example.util.SupportedLanguage.NB,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.forLanguageTag("no"))
+    )
+
+    // RTL & unsupported locale fallback to English
+    assertEquals(
+      com.example.util.SupportedLanguage.AR,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.forLanguageTag("ar-AE"))
+    )
+    assertEquals(
+      com.example.util.SupportedLanguage.FA,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.forLanguageTag("fa-IR"))
+    )
+    assertEquals(
+      com.example.util.SupportedLanguage.EN,
+      com.example.util.AppLocaleManager.resolveLanguage(null, java.util.Locale.forLanguageTag("sw-KE"))
+    )
+  }
+
+  @Test
+  fun supportedLanguages_rtlFlagsAndCollatorSortingWorkAcrossLocales() {
+    val rtlLangs = com.example.util.SupportedLanguage.entries.filter { it.isRtl }.toSet()
+    assertEquals(
+      setOf(com.example.util.SupportedLanguage.AR, com.example.util.SupportedLanguage.FA),
+      rtlLangs
+    )
+
+    val englishSorted = com.example.util.AppLocaleManager.sortLanguagesAlphabetically(
+      languages = com.example.util.SupportedLanguage.entries,
+      activeLanguage = com.example.util.SupportedLanguage.EN,
+      localizedNameProvider = { it.englishName }
+    )
+    assertEquals(com.example.util.SupportedLanguage.AR, englishSorted.first())
+    assertEquals(com.example.util.SupportedLanguage.VI, englishSorted.last())
+
+    val customFrenchNames = mapOf(
+      com.example.util.SupportedLanguage.DE to "Allemand",
+      com.example.util.SupportedLanguage.EN to "Anglais",
+      com.example.util.SupportedLanguage.ES to "Espagnol",
+      com.example.util.SupportedLanguage.AR to "Arabe"
+    )
+    val frenchSubset = com.example.util.AppLocaleManager.sortLanguagesAlphabetically(
+      languages = customFrenchNames.keys.toList(),
+      activeLanguage = com.example.util.SupportedLanguage.FR,
+      localizedNameProvider = { customFrenchNames.getValue(it) }
+    )
+    assertEquals(
+      listOf(
+        com.example.util.SupportedLanguage.DE,
+        com.example.util.SupportedLanguage.EN,
+        com.example.util.SupportedLanguage.AR,
+        com.example.util.SupportedLanguage.ES
+      ),
+      frenchSubset
+    )
+  }
+
+  @Test
+  fun all27WadaDictionaries_loadCleanlyCoverAllColorsAndPreserveKanjiBadges() {
+    val wadaColorsFile = listOf(
+      java.io.File("src/main/assets/wada_colors.json"),
+      java.io.File("app/src/main/assets/wada_colors.json")
+    ).first { it.exists() }
+    val moshi = com.squareup.moshi.Moshi.Builder()
+      .add(com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory())
+      .build()
+    val listType = com.squareup.moshi.Types.newParameterizedType(
+      List::class.java,
+      com.example.data.WadaColor::class.java
+    )
+    val parsedColors = moshi.adapter<List<com.example.data.WadaColor>>(listType)
+      .fromJson(wadaColorsFile.readText())
+      .orEmpty()
+    val allColorNames = parsedColors.map { it.name }.distinct() + "Wada Neutral"
+
+    val expectedFamilies = listOf(
+      "Red", "Orange", "Yellow", "Green", "Blue", "Purple",
+      "Pink", "Brown", "Black", "White", "Gray", "Neutral"
+    )
+    val expectedLoreKeys = listOf(
+      "kon", "ai", "moegi", "yamabuki", "beni", "sumi",
+      "sakura", "asagi", "sienna", "fuji", "akane", "rikyu", "wada"
+    )
+
+    val nonEnglish = com.example.util.SupportedLanguage.entries.filter { it != com.example.util.SupportedLanguage.EN }
+    assertEquals(27, nonEnglish.size)
+
+    for (lang in nonEnglish) {
+      val dict = com.example.util.WadaColorLocalizer.ensureLoaded(null, lang)
+      assertNotNull("Missing dictionary for ${lang.tag}", dict)
+      dict!!
+
+      for (colorName in allColorNames) {
+        assertTrue(
+          "Missing color '$colorName' in ${lang.tag}",
+          dict.colors.containsKey(colorName) && dict.colors[colorName]!!.isNotBlank()
+        )
+      }
+      for (family in expectedFamilies) {
+        assertTrue(
+          "Missing family '$family' in ${lang.tag}",
+          dict.families.containsKey(family) && dict.families[family]!!.isNotBlank()
+        )
+      }
+      assertTrue("Insufficient meanings in ${lang.tag}", dict.meanings.size >= 34)
+      for (loreKey in expectedLoreKeys) {
+        val entry = dict.lore[loreKey]
+        assertNotNull("Missing lore '$loreKey' in ${lang.tag}", entry)
+        assertTrue("Blank lore history for '$loreKey' in ${lang.tag}", entry!!.history.isNotBlank())
+      }
+    }
+
+    // Verify Kanji badge stays intact when translating Sanzo Wada color details
+    val deepIndigo = com.example.data.WadaColor(index = 1, name = "Deep Indigo", hex = "#1D2A44", combinations = listOf(1))
+    val arDetails = com.example.util.WadaColorRegistry.resolveTraditionalDetails(
+      color = deepIndigo,
+      language = com.example.util.SupportedLanguage.AR
+    )
+    assertEquals("紺", arDetails.japaneseKanji)
+    assertEquals("نيلي عميق", arDetails.wadaName)
+
+    val jaDetails = com.example.util.WadaColorRegistry.resolveTraditionalDetails(
+      color = deepIndigo,
+      language = com.example.util.SupportedLanguage.JA
+    )
+    assertEquals("紺", jaDetails.japaneseKanji)
+    assertNotEquals("Deep Indigo", jaDetails.wadaName)
+  }
 }

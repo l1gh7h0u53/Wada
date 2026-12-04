@@ -143,49 +143,53 @@ object WadaColorLore {
     )
 
     /**
-     * Resolves the most relevant color lore for a given search query or traditional color name.
+     * Resolves the most relevant color lore for a given search query or traditional color name,
+     * translating the title, meaning, era, history, and styling tip into [language].
      */
-    fun getLoreForQuery(query: String): ColorLoreInfo {
+    fun getLoreForQuery(
+        query: String,
+        language: SupportedLanguage = SupportedLanguage.EN,
+        context: android.content.Context? = null
+    ): ColorLoreInfo {
         val q = query.trim().lowercase()
 
-        // Exact match in keys
+        // Match exact romaji / kanji / key first
+        var resolvedKey: String? = null
         for ((key, lore) in LORE_MAP) {
-            if (q.contains(key) || key.contains(q)) {
-                return lore
+            if (q.contains(key) || (q.isNotEmpty() && key.contains(q)) ||
+                (lore.kanji.isNotBlank() && q.contains(lore.kanji))
+            ) {
+                resolvedKey = key
+                break
             }
         }
 
-        // Match against English terms or family
-        return when {
-            q.contains("blue") || q.contains("indigo") || q.contains("navy") || q.contains("tyrian") ->
-                LORE_MAP["kon"]!!
-            q.contains("green") || q.contains("olive") || q.contains("sprout") || q.contains("andover") ->
-                LORE_MAP["moegi"]!!
-            q.contains("yellow") || q.contains("gold") || q.contains("kerria") || q.contains("cream") ->
-                LORE_MAP["yamabuki"]!!
-            q.contains("red") || q.contains("crimson") || q.contains("carmine") || q.contains("scarlet") ->
-                LORE_MAP["beni"]!!
-            q.contains("pink") || q.contains("rose") || q.contains("coral") || q.contains("hermosa") ->
-                LORE_MAP["sakura"]!!
-            q.contains("black") || q.contains("charcoal") || q.contains("dark") || q.contains("ink") ->
-                LORE_MAP["sumi"]!!
-            q.contains("cyan") || q.contains("turquoise") || q.contains("aqua") || q.contains("medici") ->
-                LORE_MAP["asagi"]!!
-            q.contains("brown") || q.contains("sienna") || q.contains("earth") || q.contains("tan") || q.contains("sepia") ->
-                LORE_MAP["sienna"]!!
-            q.contains("purple") || q.contains("violet") || q.contains("lavender") || q.contains("lilac") ->
-                LORE_MAP["fuji"]!!
-            else ->
-                ColorLoreInfo(
-                    title = "Sanzo Wada Color Philosophy",
-                    kanji = "配色総鑑",
-                    romaji = "Haishoku Sōkan",
-                    englishMeaning = "",
-                    era = "1930s Showa Modernism & Avant-Garde",
-                    history = "Sanzo Wada (1883–1967), an Academy Award-winning designer and artist, revolutionized color theory by combining traditional Japanese aesthetic sensibilities (*Dento-iro*) with Western color science. His 348 palette harmonies explored bold two-, three-, and four-color combinations that transformed fashion, kimono, and industrial design.",
-                    wadaStylingNote = "Wada believed that colors do not exist in isolation—harmony arises from the dynamic tension between saturation, area ratio, and seasonal context.",
-                    swatchHex = "#8D5B4C"
-                )
+        if (resolvedKey == null) {
+            resolvedKey = when {
+                q.contains("blue") || q.contains("indigo") || q.contains("navy") || q.contains("tyrian") -> "kon"
+                q.contains("green") || q.contains("olive") || q.contains("sprout") || q.contains("andover") -> "moegi"
+                q.contains("yellow") || q.contains("gold") || q.contains("kerria") || q.contains("cream") -> "yamabuki"
+                q.contains("red") || q.contains("crimson") || q.contains("carmine") || q.contains("scarlet") -> "beni"
+                q.contains("pink") || q.contains("rose") || q.contains("coral") || q.contains("hermosa") -> "sakura"
+                q.contains("black") || q.contains("charcoal") || q.contains("dark") || q.contains("ink") -> "sumi"
+                q.contains("cyan") || q.contains("turquoise") || q.contains("aqua") || q.contains("medici") -> "asagi"
+                q.contains("brown") || q.contains("sienna") || q.contains("earth") || q.contains("tan") || q.contains("sepia") -> "sienna"
+                q.contains("purple") || q.contains("violet") || q.contains("lavender") || q.contains("lilac") -> "fuji"
+                else -> "wada"
+            }
         }
+
+        val baseLore = LORE_MAP[resolvedKey] ?: ColorLoreInfo(
+            title = "Sanzo Wada Color Philosophy",
+            kanji = "配色総鑑",
+            romaji = "Haishoku Sōkan",
+            englishMeaning = "",
+            era = "1930s Showa Modernism & Avant-Garde",
+            history = "Sanzo Wada (1883–1967), an Academy Award-winning designer and artist, revolutionized color theory by combining traditional Japanese aesthetic sensibilities (*Dento-iro*) with Western color science. His 348 palette harmonies explored bold two-, three-, and four-color combinations that transformed fashion, kimono, and industrial design.",
+            wadaStylingNote = "Wada believed that colors do not exist in isolation—harmony arises from the dynamic tension between saturation, area ratio, and seasonal context.",
+            swatchHex = "#8D5B4C"
+        )
+
+        return WadaColorLocalizer.translateLore(resolvedKey, baseLore, language, context)
     }
 }

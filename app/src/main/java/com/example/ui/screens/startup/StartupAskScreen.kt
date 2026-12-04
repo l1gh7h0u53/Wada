@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.*
@@ -30,16 +32,25 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.buildWadaText
+import com.example.util.AppLocaleManager
+import com.example.util.SupportedLanguage
 
 /**
  * Full-screen Material 3 Expressive Startup Ask Window shown on app launch
  * (unless disabled in Settings), offering a playful choice between:
  * 1) Exploring Sanzo Wada palettes recreatable from the user's Closet
- * 2) Opening the normal Wardrobe / Closet experience with the hidden Easter Egg intact
+ * 2) Browsing all 348 Sanzo Wada palettes
+ * 3) Opening the normal Wardrobe / Closet experience with the hidden Easter Egg intact
  */
 @Composable
 fun StartupAskScreen(
@@ -47,6 +58,8 @@ fun StartupAskScreen(
     totalPaletteCount: Int,
     closetItemCount: Int,
     previewPaletteHexes: List<String>,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
+    onOpenLanguageSelector: () -> Unit = {},
     onChoosePalettes: () -> Unit,
     onChooseAllPalettes: () -> Unit,
     onChooseCloset: () -> Unit,
@@ -90,38 +103,97 @@ fun StartupAskScreen(
                     .widthIn(max = 560.dp)
                     .align(Alignment.Center)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 24.dp)
+                    .padding(horizontal = 24.dp, vertical = 14.dp)
                     .scale(entranceScale.value),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top Brand Pill
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.secondaryContainer,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
+                // Top Bar: Brand Pill + Pill-Shaped Language Selector
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "WADA • 配色総鑑",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSecondaryContainer
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.startup_brand_pill),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    val languageButtonCd = stringResource(
+                        R.string.startup_language_button_cd,
+                        selectedLanguage.nativeName
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        tonalElevation = 2.dp,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenLanguageSelector)
+                            .semantics { contentDescription = languageButtonCd }
+                            .testTag("startup_language_pill_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Language,
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = selectedLanguage.flagEmoji,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = selectedLanguage.nativeName,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Center Hero Prompt + Fully Rounded Pill Options
                 Column(
@@ -150,7 +222,7 @@ fun StartupAskScreen(
                         color = colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                         border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .padding(bottom = 18.dp)
+                            .padding(bottom = 12.dp)
                             .testTag("startup_ask_palette_preview")
                     ) {
                         Row(
@@ -162,7 +234,7 @@ fun StartupAskScreen(
                                 val parsed = com.example.util.ColorUtils.parseSafeColor(hex)
                                 Box(
                                     modifier = Modifier
-                                        .size(26.dp)
+                                        .size(24.dp)
                                         .clip(CircleShape)
                                         .background(parsed)
                                         .border(BorderStroke(1.5.dp, colorScheme.background), CircleShape)
@@ -173,34 +245,37 @@ fun StartupAskScreen(
                     }
 
                     Text(
-                        text = buildWadaText("What would you like to open?"),
+                        text = buildWadaText(stringResource(R.string.startup_title)),
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = colorScheme.onBackground,
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Explore Sanzo Wada palettes recreatable from your closet, browse all palettes, or jump into your wardrobe.",
+                        text = stringResource(R.string.startup_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     // Option 1: Look at Palettes (Closet-recreatable feature)
                     val paletteBadge = if (recreatablePaletteCount > 0) {
-                        "$recreatablePaletteCount ready"
+                        stringResource(
+                            R.string.startup_badge_ready,
+                            AppLocaleManager.formatInteger(recreatablePaletteCount, selectedLanguage)
+                        )
                     } else {
-                        "Needs closet items"
+                        stringResource(R.string.startup_badge_needs_closet)
                     }
                     ExpressiveStartupPillChoice(
-                        title = "Look at Palettes",
-                        subtitle = "Only palettes recreatable with your closet",
+                        title = stringResource(R.string.startup_palettes_title),
+                        subtitle = stringResource(R.string.startup_palettes_subtitle),
                         badgeText = paletteBadge,
                         icon = Icons.Filled.Palette,
                         containerColor = colorScheme.primaryContainer,
@@ -211,14 +286,17 @@ fun StartupAskScreen(
                         modifier = Modifier.testTag("startup_ask_palettes_button")
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     // Option 2: Show All Palettes (Full Sanzo Wada Collection)
                     val allCount = if (totalPaletteCount > 0) totalPaletteCount else 348
                     ExpressiveStartupPillChoice(
-                        title = "Show All Palettes",
-                        subtitle = "Browse every Sanzo Wada color combination",
-                        badgeText = "$allCount palettes",
+                        title = stringResource(R.string.startup_all_palettes_title),
+                        subtitle = stringResource(R.string.startup_all_palettes_subtitle),
+                        badgeText = stringResource(
+                            R.string.startup_badge_palettes_count,
+                            AppLocaleManager.formatInteger(allCount, selectedLanguage)
+                        ),
                         icon = Icons.Filled.Style,
                         containerColor = colorScheme.tertiaryContainer,
                         contentColor = colorScheme.onTertiaryContainer,
@@ -228,17 +306,20 @@ fun StartupAskScreen(
                         modifier = Modifier.testTag("startup_ask_all_palettes_button")
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     // Option 3: Add / Open Closet (Normal App View with hidden Easter Egg)
                     val closetBadge = if (closetItemCount == 0) {
-                        "Start fresh"
+                        stringResource(R.string.startup_badge_start_fresh)
                     } else {
-                        "$closetItemCount items"
+                        stringResource(
+                            R.string.startup_badge_items_count,
+                            AppLocaleManager.formatInteger(closetItemCount, selectedLanguage)
+                        )
                     }
                     ExpressiveStartupPillChoice(
-                        title = "Open Closet & Add Items",
-                        subtitle = "Enter the normal wardrobe & digitizer view",
+                        title = stringResource(R.string.startup_closet_title),
+                        subtitle = stringResource(R.string.startup_closet_subtitle),
                         badgeText = closetBadge,
                         icon = Icons.Filled.Checkroom,
                         containerColor = colorScheme.secondaryContainer,
@@ -250,7 +331,7 @@ fun StartupAskScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Subtle Bottom Pill Hint
                 Surface(
@@ -259,7 +340,7 @@ fun StartupAskScreen(
                     border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
                 ) {
                     Text(
-                        text = "You can toggle this launch screen anytime in Settings",
+                        text = stringResource(R.string.startup_bottom_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

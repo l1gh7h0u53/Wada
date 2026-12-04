@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,9 +41,9 @@ import com.example.ui.theme.WadaShapes
 fun MinimalistGalleryEmptyState(
     title: String,
     subtitle: String,
-    primaryButtonText: String = "Digitize First Garment",
+    primaryButtonText: String = stringResource(R.string.outfit_empty_cta),
     onPrimaryClick: () -> Unit,
-    secondaryButtonText: String? = "Load Sample Wardrobe",
+    secondaryButtonText: String? = null,
     onSecondaryClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -70,7 +71,7 @@ fun MinimalistGalleryEmptyState(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_minimalist_gallery_empty),
-                    contentDescription = "Minimalist Art Gallery with empty garment stand",
+                    contentDescription = stringResource(R.string.cd_minimalist_gallery_art),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
@@ -111,7 +112,7 @@ fun MinimalistGalleryEmptyState(
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = "MINIMALIST GALLERY",
+                            text = stringResource(R.string.gallery_badge_minimalist),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -157,7 +158,7 @@ fun MinimalistGalleryEmptyState(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Text(
-                            text = "348 Wada Palettes",
+                            text = stringResource(R.string.gallery_feature_palettes),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -169,7 +170,7 @@ fun MinimalistGalleryEmptyState(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Text(
-                            text = "Delta-E Color Science",
+                            text = stringResource(R.string.gallery_feature_delta_e),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

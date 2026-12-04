@@ -34,20 +34,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.compose.material.icons.filled.IosShare
 import com.example.data.ClothingItem
+import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import com.example.ui.components.DailyStyleInspirationCard
 import com.example.ui.components.MinimalistGalleryEmptyState
 import com.example.ui.screens.dialogs.PaletteHarmonyInfoDialog
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorMatcher
 import com.example.util.ColorUtils
 import com.example.util.PaletteExportHelper
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 import com.example.util.WeatherService
 import com.example.viewmodel.OutfitRecommendation
 import com.example.viewmodel.WardrobeViewModel
@@ -83,6 +88,7 @@ fun OutfitCanvasScreen(
     val themeSetting by viewModel.themeSetting.collectAsState()
     val weatherEnabled by viewModel.weatherEnabled.collectAsState()
     val weatherState by viewModel.weatherState.collectAsState()
+    val selectedLanguage by viewModel.selectedLanguage.collectAsState()
 
     val coarseLocationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -93,7 +99,7 @@ fun OutfitCanvasScreen(
             viewModel.disableWeatherSuggestions()
             Toast.makeText(
                 context,
-                "Location declined — weather matches stay off.",
+                context.getString(R.string.toast_location_declined),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -111,7 +117,7 @@ fun OutfitCanvasScreen(
     var isDetailsExpanded by remember { mutableStateOf(false) }
 
     // Calculate CIELAB Delta-E distances between outfit garments and palette colors
-    val harmonyAssessment = remember(recommendation, selectedCombination) {
+    val harmonyAssessment = remember(recommendation, selectedCombination, selectedLanguage, context) {
         val distances = mutableListOf<Double>()
         val combo = selectedCombination
         if (combo != null && recommendation != null) {
@@ -129,7 +135,7 @@ fun OutfitCanvasScreen(
                 }
             }
         }
-        ColorUtils.assessOutfitHarmony(distances)
+        ColorUtils.assessOutfitHarmony(distances, context)
     }
 
     LazyColumn(
@@ -161,7 +167,7 @@ fun OutfitCanvasScreen(
                 // Top-Left: Looks Brand Icon with secret 7-tap Easter Egg unlock
                 Icon(
                     painter = painterResource(id = R.drawable.ic_looks),
-                    contentDescription = "Looks Brand Icon",
+                    contentDescription = stringResource(R.string.cd_looks_brand_icon),
                     tint = looksIconColor,
                     modifier = Modifier
                         .size(32.dp)
@@ -193,9 +199,9 @@ fun OutfitCanvasScreen(
         item {
         if (allClothing.isEmpty()) {
             MinimalistGalleryEmptyState(
-                title = "Gallery Awaiting Garments",
-                subtitle = "Sanzo Wada's 1930s color harmony engine pairs your wardrobe pieces with 348 historic multi-tone combinations. Add your first top, bottoms, or accessories to generate tailored outfit ensembles.",
-                primaryButtonText = "Digitize First Garment",
+                title = stringResource(R.string.outfit_empty_title),
+                subtitle = stringResource(R.string.outfit_empty_subtitle),
+                primaryButtonText = stringResource(R.string.outfit_empty_cta),
                 onPrimaryClick = onNavigateToDigitizer,
                 secondaryButtonText = null,
                 onSecondaryClick = null
@@ -204,6 +210,8 @@ fun OutfitCanvasScreen(
             selectedCombination?.let { combo ->
                 MinimalistMatchHeroCard(
                     combo = combo,
+                    wadaColors = wadaColors,
+                    selectedLanguage = selectedLanguage,
                     assessment = harmonyAssessment,
                     recommendation = recommendation,
                     selectedGarment = selectedGarment,
@@ -213,8 +221,15 @@ fun OutfitCanvasScreen(
                     onSelectGarment = { viewModel.selectGarment(it) },
                     onShowInfo = { showHarmonyInfoDialog = true },
                     onExportPng = {
-                        PaletteExportHelper.exportAndSharePalette(context, combo, wadaColors)
-                        Toast.makeText(context, "Exporting Palette No. ${combo.id} as PNG...", Toast.LENGTH_SHORT).show()
+                        PaletteExportHelper.exportAndSharePalette(context, combo, wadaColors, selectedLanguage)
+                        val formattedId = AppLocaleManager.ltrIsolate(
+                            AppLocaleManager.formatInteger(combo.id, selectedLanguage)
+                        )
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_exporting_palette, formattedId),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 )
             }
@@ -231,12 +246,16 @@ fun OutfitCanvasScreen(
                     isApplied = selectedCombination?.id == dailyState.combination.id,
                     onApplyPalette = {
                         viewModel.selectCombination(dailyState.combination)
+                        val formattedId = AppLocaleManager.ltrIsolate(
+                            AppLocaleManager.formatInteger(dailyState.combination.id, selectedLanguage)
+                        )
                         Toast.makeText(
                             context,
-                            "Applied Daily Palette No. ${dailyState.combination.id}",
+                            context.getString(R.string.toast_applied_daily_palette, formattedId),
                             Toast.LENGTH_SHORT
                         ).show()
                     },
+                    selectedLanguage = selectedLanguage,
                     weatherEnabled = weatherEnabled,
                     weatherState = weatherState,
                     weatherMatches = dailyState.weatherMatches,
@@ -252,9 +271,14 @@ fun OutfitCanvasScreen(
                     onDisableWeather = { viewModel.disableWeatherSuggestions() },
                     onSelectMatchedGarment = { item ->
                         viewModel.selectGarment(item)
+                        val localizedCat = WadaColorLocalizer.localizedCategory(context, item.category)
                         Toast.makeText(
                             context,
-                            "Anchored ${item.category} (${item.hexColor})",
+                            context.getString(
+                                R.string.toast_anchored_garment,
+                                localizedCat,
+                                AppLocaleManager.ltrIsolate(item.hexColor)
+                            ),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -266,15 +290,25 @@ fun OutfitCanvasScreen(
     // Modal Sheet for Educational Palette Harmony Lore and High-Res PNG Export
     if (showHarmonyInfoDialog && selectedCombination != null) {
         val combo = selectedCombination!!
-        val lore = PaletteExportHelper.getHarmonyLoreForPalette(combo, wadaColors)
+        val lore = remember(combo.id, wadaColors, selectedLanguage, context) {
+            PaletteExportHelper.getHarmonyLoreForPalette(combo, wadaColors, context, selectedLanguage)
+        }
 
         PaletteHarmonyInfoDialog(
             combination = combo,
             wadaColors = wadaColors,
             lore = lore,
+            selectedLanguage = selectedLanguage,
             onExportPng = {
-                PaletteExportHelper.exportAndSharePalette(context, combo, wadaColors)
-                Toast.makeText(context, "Exporting Palette No. ${combo.id} as PNG...", Toast.LENGTH_SHORT).show()
+                PaletteExportHelper.exportAndSharePalette(context, combo, wadaColors, selectedLanguage)
+                val formattedId = AppLocaleManager.ltrIsolate(
+                    AppLocaleManager.formatInteger(combo.id, selectedLanguage)
+                )
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_exporting_palette, formattedId),
+                    Toast.LENGTH_SHORT
+                ).show()
             },
             onDismiss = { showHarmonyInfoDialog = false }
         )
@@ -288,6 +322,8 @@ fun OutfitCanvasScreen(
 @Composable
 private fun MinimalistMatchHeroCard(
     combo: WadaCombination,
+    wadaColors: List<WadaColor>,
+    selectedLanguage: SupportedLanguage,
     assessment: ColorUtils.HarmonyAssessment,
     recommendation: OutfitRecommendation?,
     selectedGarment: ClothingItem?,
@@ -298,6 +334,10 @@ private fun MinimalistMatchHeroCard(
     onShowInfo: () -> Unit,
     onExportPng: () -> Unit
 ) {
+    val context = LocalContext.current
+    val localizedComboName = remember(combo, wadaColors, selectedLanguage, context) {
+        WadaColorLocalizer.localizedCombinationName(combo, wadaColors, selectedLanguage, context)
+    }
     val animatedProgress by animateFloatAsState(
         targetValue = assessment.scorePercent / 100f,
         animationSpec = tween(durationMillis = 600),
@@ -336,7 +376,12 @@ private fun MinimalistMatchHeroCard(
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "NO. ${combo.id}",
+                                text = stringResource(
+                                    R.string.palette_no_badge,
+                                    AppLocaleManager.ltrIsolate(
+                                        AppLocaleManager.formatInteger(combo.id, selectedLanguage)
+                                    )
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -345,7 +390,7 @@ private fun MinimalistMatchHeroCard(
                         }
 
                         Text(
-                            text = combo.name,
+                            text = localizedComboName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -365,7 +410,7 @@ private fun MinimalistMatchHeroCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${assessment.grade} Harmony",
+                            text = stringResource(R.string.harmony_grade_suffix, assessment.grade),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = assessment.badgeColor
@@ -391,7 +436,7 @@ private fun MinimalistMatchHeroCard(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Info,
-                            contentDescription = "Palette Harmony Info",
+                            contentDescription = stringResource(R.string.cd_palette_harmony_info),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -410,7 +455,7 @@ private fun MinimalistMatchHeroCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.IosShare,
-                            contentDescription = "Export Palette as PNG",
+                            contentDescription = stringResource(R.string.cd_export_palette_png),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(17.dp)
                         )
@@ -430,7 +475,7 @@ private fun MinimalistMatchHeroCard(
                             strokeCap = StrokeCap.Round
                         )
                         Text(
-                            text = "${assessment.scorePercent}%",
+                            text = AppLocaleManager.formatPercent(assessment.scorePercent, selectedLanguage),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -462,7 +507,7 @@ private fun MinimalistMatchHeroCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = hex.removePrefix("#"),
+                            text = AppLocaleManager.ltrIsolate(hex.removePrefix("#").uppercase()),
                             style = MaterialTheme.typography.labelSmall,
                             color = textCol.copy(alpha = 0.85f),
                             fontWeight = FontWeight.Medium
@@ -475,7 +520,7 @@ private fun MinimalistMatchHeroCard(
 
             // Compact Layer Chips Row
             Text(
-                text = "ENSEMBLE LAYERS",
+                text = stringResource(R.string.outfit_ensemble_layers),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -536,7 +581,11 @@ private fun MinimalistMatchHeroCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (isExpanded) "Hide Color Science Details" else "View Color Science Details",
+                        text = if (isExpanded) {
+                            stringResource(R.string.outfit_hide_color_science)
+                        } else {
+                            stringResource(R.string.outfit_view_color_science)
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -568,7 +617,7 @@ private fun MinimalistMatchHeroCard(
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = "Wada CIELAB Assessment",
+                        text = stringResource(R.string.outfit_cielab_title),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -583,14 +632,14 @@ private fun MinimalistMatchHeroCard(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Historical Context (1930s)",
+                        text = stringResource(R.string.outfit_historical_context_title),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Sanzo Wada pioneered empirical Japanese color harmonies, blending Meiji traditional dyes with Western chromatic balance.",
+                        text = stringResource(R.string.outfit_historical_context_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -611,7 +660,9 @@ private fun CompactLayerChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val garmentColor = garment?.let { ColorUtils.parseSafeColor(it.hexColor) }
+    val localizedCategory = WadaColorLocalizer.localizedCategory(context, category)
 
     Surface(
         onClick = onClick,
@@ -651,7 +702,7 @@ private fun CompactLayerChip(
                     if (isBase) {
                         Icon(
                             imageVector = Icons.Default.Check,
-                            contentDescription = "Anchor",
+                            contentDescription = stringResource(R.string.cd_anchor),
                             tint = ColorUtils.getContrastingTextColor(garmentColor),
                             modifier = Modifier.size(12.dp)
                         )
@@ -667,7 +718,7 @@ private fun CompactLayerChip(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
-                        contentDescription = "Add",
+                        contentDescription = stringResource(R.string.cd_add),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(12.dp)
                     )
@@ -677,7 +728,7 @@ private fun CompactLayerChip(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = category,
+                text = localizedCategory,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (isBase) FontWeight.Bold else FontWeight.Medium,
                 color = if (isBase) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -686,7 +737,8 @@ private fun CompactLayerChip(
             )
 
             Text(
-                text = garment?.hexColor?.takeLast(3)?.uppercase() ?: "NONE",
+                text = garment?.hexColor?.takeLast(3)?.uppercase()?.let { AppLocaleManager.ltrIsolate(it) }
+                    ?: stringResource(R.string.layer_none),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 fontWeight = FontWeight.Bold,

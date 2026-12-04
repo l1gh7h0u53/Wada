@@ -110,6 +110,10 @@ class WardrobeViewModel(
             initialValue = emptyMap()
         )
 
+    // Active App Language (defaults to matching the device locale, falling back to English)
+    private val _selectedLanguage = MutableStateFlow(repository.resolveInitialLanguage())
+    val selectedLanguage: StateFlow<com.example.util.SupportedLanguage> = _selectedLanguage.asStateFlow()
+
     /**
      * Offline-first Closet list: filters by category, favorites, and primary color group directly
      * inside SQLite Room (`clothing_items` indexes), then applies local Wada perceptual search
@@ -118,26 +122,33 @@ class WardrobeViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val filteredClosetClothing: StateFlow<List<ClothingItem>> = combine(
         _closetFilter,
-        _wadaColors
-    ) { filter, colors -> filter to colors }
-        .flatMapLatest { (filter, colors) ->
+        _wadaColors,
+        _selectedLanguage
+    ) { filter, colors, lang -> Triple(filter, colors, lang) }
+        .flatMapLatest { (filter, colors, lang) ->
             repository.observeFilteredWardrobe(
                 category = filter.category,
                 colorGroup = filter.colorGroup,
                 query = ""
-            ).combine(MutableStateFlow(filter to colors)) { dbItems, (activeFilter, wadaList) ->
+            ).combine(MutableStateFlow(Triple(filter, colors, lang))) { dbItems, (activeFilter, wadaList, activeLang) ->
                 dbItems.filter { item ->
                     val matchesStyle = StyleTagHelper.matchesStyleTag(item, activeFilter.styleTag, wadaList)
                     val matchesColor = if (activeFilter.colorQuery.isBlank()) {
                         true
                     } else {
+                        val localizedGroup = com.example.util.WadaColorLocalizer.translateFamily(
+                            item.colorGroup,
+                            activeLang
+                        )
                         val directSqlTextMatch = item.wadaColorName.contains(activeFilter.colorQuery, ignoreCase = true) ||
                             item.colorGroup.contains(activeFilter.colorQuery, ignoreCase = true) ||
+                            localizedGroup.contains(activeFilter.colorQuery, ignoreCase = true) ||
                             item.hexColor.contains(activeFilter.colorQuery, ignoreCase = true)
                         directSqlTextMatch || WadaColorRegistry.matchesWadaColorSearch(
                             item.hexColor,
                             activeFilter.colorQuery,
-                            wadaList
+                            wadaList,
+                            language = activeLang
                         )
                     }
                     matchesStyle && matchesColor
@@ -429,7 +440,10 @@ class WardrobeViewModel(
                 _weatherState.value = if (cached != null) {
                     WeatherState.Ready(cached)
                 } else {
-                    WeatherState.Error("Offline — no cached weather available yet.")
+                    WeatherState.Error(
+                        message = "Offline — no cached weather available yet.",
+                        errorRes = com.example.R.string.weather_error_offline_no_cache
+                    )
                 }
             }
             return
@@ -857,6 +871,15 @@ class WardrobeViewModel(
     fun setShowStartupAskPrompt(enabled: Boolean) {
         _showStartupAskPrompt.value = enabled
         repository.setShowStartupAskPrompt(enabled)
+    }
+
+    /**
+     * Switch and persist the active app language immediately across the entire UI.
+     */
+    fun setAppLanguage(language: com.example.util.SupportedLanguage) {
+        repository.preloadLanguageDictionary(language)
+        repository.setAppLanguageTag(language.tag)
+        _selectedLanguage.value = language
     }
 
     /**

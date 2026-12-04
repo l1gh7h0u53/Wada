@@ -13,16 +13,25 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 
 /**
  * WadaPaletteCard renders a historical color combination from Sanzo Wada's dictionary.
@@ -36,8 +45,18 @@ fun WadaPaletteCard(
     combination: WadaCombination,
     isSelected: Boolean,
     onSelect: () -> Unit,
+    wadaColors: List<WadaColor> = emptyList(),
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val formattedNumber = remember(combination.id, selectedLanguage) {
+        AppLocaleManager.ltrIsolate(AppLocaleManager.formatInteger(combination.id, selectedLanguage))
+    }
+    val localizedName = remember(combination, wadaColors, selectedLanguage, context) {
+        WadaColorLocalizer.localizedCombinationName(combination, wadaColors, selectedLanguage, context)
+    }
+
     val borderColor by animateColorAsState(
         targetValue = if (isSelected) {
             MaterialTheme.colorScheme.primary
@@ -70,14 +89,17 @@ fun WadaPaletteCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Surface(
                         shape = WadaShapes.FilterPill,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
                         Text(
-                            text = "NO. ${combination.id}",
+                            text = stringResource(R.string.palette_no_badge, formattedNumber),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -86,9 +108,11 @@ fun WadaPaletteCard(
                     }
 
                     Text(
-                        text = combination.name,
+                        text = localizedName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -102,7 +126,7 @@ fun WadaPaletteCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Check,
-                            contentDescription = "Active Combination",
+                            contentDescription = stringResource(R.string.cd_active_combination),
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(14.dp)
                         )
@@ -133,7 +157,7 @@ fun WadaPaletteCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = hex.removePrefix("#"),
+                            text = AppLocaleManager.ltrIsolate(hex.removePrefix("#").uppercase()),
                             style = MaterialTheme.typography.labelSmall,
                             color = textColor.copy(alpha = 0.85f),
                             fontWeight = FontWeight.Bold

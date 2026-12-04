@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,12 +40,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
 import com.example.util.MatchedCategoryPiece
 import com.example.util.PaletteExportHelper
 import com.example.util.RecreatablePaletteMatch
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 import com.example.util.WadaColorRegistry
 import kotlinx.coroutines.launch
 import java.io.File
@@ -65,6 +70,7 @@ fun RecreatablePalettesScreen(
     onAddItemsToCloset: () -> Unit,
     onExitToNormalApp: () -> Unit,
     onBackToAsk: (() -> Unit)? = null,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackToAsk ?: onExitToNormalApp)
@@ -108,7 +114,7 @@ fun RecreatablePalettesScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Return to Normal App",
+                        contentDescription = stringResource(R.string.cd_return_normal_app),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
                     )
@@ -121,9 +127,13 @@ fun RecreatablePalettesScreen(
                     modifier = Modifier.testTag("recreatable_palette_counter")
                 ) {
                     val counterText = if (recreatablePalettes.isEmpty()) {
-                        "CLOSET PALETTES"
+                        stringResource(R.string.recreatable_title_empty)
                     } else {
-                        "PALETTE ${(pagerState.currentPage + 1).coerceAtMost(totalCount)} OF $totalCount"
+                        stringResource(
+                            R.string.palette_x_of_y,
+                            AppLocaleManager.formatInteger((pagerState.currentPage + 1).coerceAtMost(totalCount), selectedLanguage),
+                            AppLocaleManager.formatInteger(totalCount, selectedLanguage)
+                        )
                     }
                     Text(
                         text = counterText,
@@ -143,7 +153,14 @@ fun RecreatablePalettesScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = if (activeMatch != null) "P${activeMatch.combination.part}" else "0",
+                            text = if (activeMatch != null) {
+                                stringResource(
+                                    R.string.recreatable_part_badge,
+                                    AppLocaleManager.formatInteger(activeMatch.combination.part, selectedLanguage)
+                                )
+                            } else {
+                                AppLocaleManager.formatInteger(0, selectedLanguage)
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -195,7 +212,7 @@ fun RecreatablePalettesScreen(
                             Spacer(modifier = Modifier.height(16.dp))
 
                             Text(
-                                text = "No Recreatable Palettes Yet",
+                                text = stringResource(R.string.recreatable_empty_title),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -205,7 +222,7 @@ fun RecreatablePalettesScreen(
                             Spacer(modifier = Modifier.height(8.dp))
 
                             Text(
-                                text = "Wada only shows palettes you can build using distinct garments across different categories in your Closet. Add a few items first to unlock outfit-ready palettes.",
+                                text = stringResource(R.string.recreatable_empty_desc),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -228,7 +245,7 @@ fun RecreatablePalettesScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Add Items to Closet",
+                                    text = stringResource(R.string.recreatable_add_items_btn),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -245,7 +262,7 @@ fun RecreatablePalettesScreen(
                                     .testTag("recreatable_empty_open_app_btn")
                             ) {
                                 Text(
-                                    text = "Open Normal App",
+                                    text = stringResource(R.string.recreatable_open_app_btn),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -267,13 +284,22 @@ fun RecreatablePalettesScreen(
                     RecreatablePaletteCard(
                         match = match,
                         wadaColors = wadaColors,
+                        selectedLanguage = selectedLanguage,
                         isSelected = selectedCombination?.id == match.combination.id,
                         onSelectPalette = { inspectedMatch = match },
                         onExportPng = {
-                            PaletteExportHelper.exportAndSharePalette(context, match.combination, wadaColors)
+                            PaletteExportHelper.exportAndSharePalette(
+                                context,
+                                match.combination,
+                                wadaColors,
+                                selectedLanguage
+                            )
                             Toast.makeText(
                                 context,
-                                "Exporting Palette No. ${match.combination.id} as PNG...",
+                                context.getString(
+                                    R.string.toast_exporting_palette,
+                                    AppLocaleManager.formatInteger(match.combination.id, selectedLanguage)
+                                ),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -307,7 +333,7 @@ fun RecreatablePalettesScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Previous Recreatable Palette"
+                            contentDescription = stringResource(R.string.cd_prev_recreatable_palette)
                         )
                     }
 
@@ -327,7 +353,7 @@ fun RecreatablePalettesScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "View Outfit Pieces",
+                            text = stringResource(R.string.recreatable_view_pieces_btn),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -349,7 +375,7 @@ fun RecreatablePalettesScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Next Recreatable Palette"
+                            contentDescription = stringResource(R.string.cd_next_recreatable_palette)
                         )
                     }
                 }
@@ -376,13 +402,25 @@ fun RecreatablePalettesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val localizedSheetComboName = remember(match.combination, wadaColors, selectedLanguage, context) {
+                        WadaColorLocalizer.localizedCombinationName(
+                            match.combination,
+                            wadaColors,
+                            selectedLanguage,
+                            context
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
-                                text = "PALETTE #${match.combination.id} • ${match.matchedPieces.size} CATEGORIES",
+                                text = stringResource(
+                                    R.string.recreatable_sheet_header_badge,
+                                    AppLocaleManager.formatInteger(match.combination.id, selectedLanguage),
+                                    AppLocaleManager.formatInteger(match.matchedPieces.size, selectedLanguage)
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -391,13 +429,18 @@ fun RecreatablePalettesScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = match.combination.name.ifBlank { "Palette #${match.combination.id}" },
+                            text = localizedSheetComboName.ifBlank {
+                                stringResource(
+                                    R.string.palette_number_title,
+                                    AppLocaleManager.formatInteger(match.combination.id, selectedLanguage)
+                                )
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Best single item per category from your Closet",
+                            text = stringResource(R.string.recreatable_sheet_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -414,7 +457,11 @@ fun RecreatablePalettesScreen(
                         .testTag("recreatable_sheet_items_list")
                 ) {
                     items(match.matchedPieces, key = { "${it.category}_${it.item.id}" }) { piece ->
-                        MatchedCategoryPieceRow(piece = piece, wadaColors = wadaColors)
+                        MatchedCategoryPieceRow(
+                            piece = piece,
+                            wadaColors = wadaColors,
+                            selectedLanguage = selectedLanguage
+                        )
                     }
                 }
 
@@ -436,7 +483,7 @@ fun RecreatablePalettesScreen(
                             .heightIn(min = 48.dp)
                             .testTag("recreatable_sheet_close_btn")
                     ) {
-                        Text("Close", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.action_close), fontWeight = FontWeight.SemiBold)
                     }
 
                     Button(
@@ -456,7 +503,7 @@ fun RecreatablePalettesScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Apply to Match", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.recreatable_apply_to_match_btn), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -468,13 +515,18 @@ fun RecreatablePalettesScreen(
 private fun RecreatablePaletteCard(
     match: RecreatablePaletteMatch,
     wadaColors: List<WadaColor>,
+    selectedLanguage: SupportedLanguage,
     isSelected: Boolean,
     onSelectPalette: () -> Unit,
     onExportPng: () -> Unit
 ) {
+    val context = LocalContext.current
     val combination = match.combination
     val slotCategoryByHex = remember(match) {
         match.matchedPieces.associate { it.paletteHex to it.category }
+    }
+    val localizedTitle = remember(combination, wadaColors, selectedLanguage, context) {
+        WadaColorLocalizer.localizedCombinationName(combination, wadaColors, selectedLanguage, context)
     }
 
     Card(
@@ -507,7 +559,10 @@ private fun RecreatablePaletteCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Palette #${combination.id}",
+                            text = stringResource(
+                                R.string.palette_number_title,
+                                AppLocaleManager.formatInteger(combination.id, selectedLanguage)
+                            ),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -517,7 +572,10 @@ private fun RecreatablePaletteCard(
                             color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
                             Text(
-                                text = "${match.matchedPieces.size} items",
+                                text = stringResource(
+                                    R.string.recreatable_items_count,
+                                    AppLocaleManager.formatInteger(match.matchedPieces.size, selectedLanguage)
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -525,9 +583,9 @@ private fun RecreatablePaletteCard(
                             )
                         }
                     }
-                    if (combination.name.isNotBlank()) {
+                    if (localizedTitle.isNotBlank()) {
                         Text(
-                            text = combination.name,
+                            text = localizedTitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -545,7 +603,7 @@ private fun RecreatablePaletteCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.IosShare,
-                        contentDescription = "Export High-Res PNG",
+                        contentDescription = stringResource(R.string.cd_export_palette_png),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(17.dp)
                     )
@@ -563,7 +621,9 @@ private fun RecreatablePaletteCard(
                 combination.colors.forEach { hex ->
                     val parsedColor = ColorUtils.parseSafeColor(hex)
                     val textColor = ColorUtils.getContrastingTextColor(parsedColor)
-                    val traditional = WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors)
+                    val traditional = remember(hex, wadaColors, selectedLanguage, context) {
+                        WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, selectedLanguage, context)
+                    }
                     val matchedCategory = slotCategoryByHex[hex]
 
                     Surface(
@@ -610,7 +670,7 @@ private fun RecreatablePaletteCard(
                                         color = textColor.copy(alpha = 0.22f)
                                     ) {
                                         Text(
-                                            text = matchedCategory.uppercase(),
+                                            text = WadaColorLocalizer.localizedCategory(context, matchedCategory).uppercase(),
                                             color = textColor,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
@@ -623,7 +683,7 @@ private fun RecreatablePaletteCard(
                                     color = textColor.copy(alpha = 0.16f)
                                 ) {
                                     Text(
-                                        text = hex.uppercase(),
+                                        text = AppLocaleManager.ltrIsolate(hex.uppercase()),
                                         color = textColor,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
@@ -643,13 +703,16 @@ private fun RecreatablePaletteCard(
 @Composable
 private fun MatchedCategoryPieceRow(
     piece: MatchedCategoryPiece,
-    wadaColors: List<WadaColor>
+    wadaColors: List<WadaColor>,
+    selectedLanguage: SupportedLanguage
 ) {
+    val context = LocalContext.current
     val item = piece.item
     val garmentColor = ColorUtils.parseSafeColor(item.hexColor)
-    val traditional = remember(item.hexColor, wadaColors) {
-        WadaColorRegistry.findClosestTraditionalColor(item.hexColor, wadaColors)
+    val traditional = remember(item.hexColor, wadaColors, selectedLanguage, context) {
+        WadaColorRegistry.findClosestTraditionalColor(item.hexColor, wadaColors, selectedLanguage, context)
     }
+    val localizedCategory = WadaColorLocalizer.localizedCategory(context, piece.category)
     val accuracyPercent = (100.0 - piece.deltaE * 1.5).roundToInt().coerceIn(55, 99)
 
     Surface(
@@ -672,11 +735,11 @@ private fun MatchedCategoryPieceRow(
             }
             if (imageFile != null && imageFile.exists() && imageFile.length() > 0L) {
                 AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                    model = ImageRequest.Builder(context)
                         .data(imageFile)
                         .crossfade(true)
                         .build(),
-                    contentDescription = "${item.category} garment photo",
+                    contentDescription = stringResource(R.string.cd_garment_photo, localizedCategory),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(48.dp)
@@ -711,7 +774,7 @@ private fun MatchedCategoryPieceRow(
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = piece.category.uppercase(),
+                            text = localizedCategory.uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -719,7 +782,7 @@ private fun MatchedCategoryPieceRow(
                         )
                     }
                     Text(
-                        text = item.hexColor.uppercase(),
+                        text = AppLocaleManager.ltrIsolate(item.hexColor.uppercase()),
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -741,7 +804,7 @@ private fun MatchedCategoryPieceRow(
                 color = MaterialTheme.colorScheme.secondaryContainer
             ) {
                 Text(
-                    text = "$accuracyPercent%",
+                    text = AppLocaleManager.formatPercent(accuracyPercent, selectedLanguage),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,

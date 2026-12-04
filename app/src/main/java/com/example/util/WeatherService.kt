@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import com.example.R
 import com.example.data.ClothingItem
 import com.example.data.WadaCombination
 import kotlinx.coroutines.Dispatchers
@@ -26,14 +28,14 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
-enum class WeatherCondition(val label: String) {
-    CLEAR("Clear"),
-    PARTLY_CLOUDY("Partly Cloudy"),
-    CLOUDY("Cloudy"),
-    FOG("Foggy"),
-    RAIN("Rainy"),
-    SNOW("Snowy"),
-    STORM("Stormy")
+enum class WeatherCondition(val label: String, @StringRes val labelRes: Int) {
+    CLEAR("Clear", R.string.weather_cond_clear),
+    PARTLY_CLOUDY("Partly Cloudy", R.string.weather_cond_partly_cloudy),
+    CLOUDY("Cloudy", R.string.weather_cond_cloudy),
+    FOG("Foggy", R.string.weather_cond_fog),
+    RAIN("Rainy", R.string.weather_cond_rain),
+    SNOW("Snowy", R.string.weather_cond_snow),
+    STORM("Stormy", R.string.weather_cond_storm)
 }
 
 data class WeatherInfo(
@@ -44,11 +46,19 @@ data class WeatherInfo(
     val isFromCache: Boolean = false
 ) {
     val formattedTemperature: String
-        get() {
-            val c = temperatureCelsius.roundToInt()
-            val f = ((temperatureCelsius * 9.0 / 5.0) + 32.0).roundToInt()
-            return "$c°C / $f°F"
+        get() = formattedTemperature(SupportedLanguage.EN)
+
+    fun formattedTemperature(language: SupportedLanguage): String {
+        val c = temperatureCelsius.roundToInt()
+        val f = ((temperatureCelsius * 9.0 / 5.0) + 32.0).roundToInt()
+        val cStr = "${AppLocaleManager.formatInteger(c, language)}°C"
+        val fStr = "${AppLocaleManager.formatInteger(f, language)}°F"
+        return if (language.isRtl) {
+            AppLocaleManager.ltrIsolate("$cStr / $fStr")
+        } else {
+            "$cStr / $fStr"
         }
+    }
 }
 
 sealed interface WeatherState {
@@ -56,7 +66,11 @@ sealed interface WeatherState {
     data object PermissionRequired : WeatherState
     data object Loading : WeatherState
     data class Ready(val info: WeatherInfo) : WeatherState
-    data class Error(val message: String) : WeatherState
+    data class Error(
+        val message: String,
+        @StringRes val errorRes: Int? = null,
+        val errorArg: Int? = null
+    ) : WeatherState
 }
 
 data class WeatherGarmentMatch(
@@ -90,7 +104,10 @@ object WeatherService {
         }
 
         val location = getCoarseLocation(context)
-            ?: return WeatherState.Error("Couldn't determine coarse location. Check device Location settings.")
+            ?: return WeatherState.Error(
+                message = "Couldn't determine coarse location. Check device Location settings.",
+                errorRes = R.string.weather_error_location
+            )
 
         return fetchOpenMeteo(location.latitude, location.longitude)
     }
@@ -216,18 +233,31 @@ object WeatherService {
             val request = Request.Builder().url(url).get().build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext WeatherState.Error("Weather service unavailable (${response.code}).")
+                    return@withContext WeatherState.Error(
+                        message = "Weather service unavailable (${response.code}).",
+                        errorRes = R.string.weather_error_unavailable,
+                        errorArg = response.code
+                    )
                 }
                 val body = response.body?.string().orEmpty()
                 if (body.isBlank()) {
-                    return@withContext WeatherState.Error("Empty weather response.")
+                    return@withContext WeatherState.Error(
+                        message = "Empty weather response.",
+                        errorRes = R.string.weather_error_empty
+                    )
                 }
                 val info = parseOpenMeteoResponse(body)
-                    ?: return@withContext WeatherState.Error("Could not read weather data.")
+                    ?: return@withContext WeatherState.Error(
+                        message = "Could not read weather data.",
+                        errorRes = R.string.weather_error_parse
+                    )
                 WeatherState.Ready(info)
             }
         } catch (_: Exception) {
-            WeatherState.Error("Unable to reach weather service. Check your connection.")
+            WeatherState.Error(
+                message = "Unable to reach weather service. Check your connection.",
+                errorRes = R.string.weather_error_network
+            )
         }
     }
 
@@ -268,25 +298,112 @@ object WeatherService {
  */
 object WeatherOutfitAdvisor {
 
-    fun buildAdvice(weather: WeatherInfo): String {
+    fun buildAdvice(
+        weather: WeatherInfo,
+        context: Context? = null,
+        language: SupportedLanguage = SupportedLanguage.EN
+    ): String {
         val temp = weather.temperatureCelsius
+        val tempStr = weather.formattedTemperature(language)
+
+        if (context == null) {
+            val base = when {
+                temp < 10.0 -> "Chilly ($tempStr) — reach for warm layers and cozy textures."
+                temp < 15.0 -> "Cold ($tempStr) — favor warm pieces and insulating layers."
+                temp < 24.0 -> "Normal ($tempStr) — ideal for light pieces in today's Wada palette."
+                else -> "Warm ($tempStr) — lean into light, breathable pieces."
+            }
+            val conditionAddOn = when (weather.condition) {
+                WeatherCondition.RAIN -> " Rain ahead: anchor with darker bottoms and sturdy footwear."
+                WeatherCondition.SNOW -> " Snowy conditions: pair deeper tones with warm outer accessories."
+                WeatherCondition.STORM -> " Stormy weather: stick to practical, darker protective layers."
+                WeatherCondition.CLEAR -> if (temp >= 22.0) " Bright sun favors airy, luminous tones." else ""
+                else -> ""
+            }
+            val windAddOn = if (weather.windSpeedKmh >= 22.0 && conditionAddOn.isEmpty()) {
+                " Breezy outside—consider a wind-ready layer."
+            } else ""
+            return (base + conditionAddOn + windAddOn).trim()
+        }
+
         val base = when {
-            temp < 10.0 -> "Chilly (${weather.formattedTemperature}) — reach for warm layers and cozy textures."
-            temp < 15.0 -> "Cold (${weather.formattedTemperature}) — favor warm pieces and insulating layers."
-            temp < 24.0 -> "Normal (${weather.formattedTemperature}) — ideal for light pieces in today's Wada palette."
-            else -> "Warm (${weather.formattedTemperature}) — lean into light, breathable pieces."
+            temp < 10.0 -> context.getString(R.string.weather_advice_chilly, tempStr)
+            temp < 15.0 -> context.getString(R.string.weather_advice_cold, tempStr)
+            temp < 24.0 -> context.getString(R.string.weather_advice_normal, tempStr)
+            else -> context.getString(R.string.weather_advice_warm, tempStr)
         }
         val conditionAddOn = when (weather.condition) {
-            WeatherCondition.RAIN -> " Rain ahead: anchor with darker bottoms and sturdy footwear."
-            WeatherCondition.SNOW -> " Snowy conditions: pair deeper tones with warm outer accessories."
-            WeatherCondition.STORM -> " Stormy weather: stick to practical, darker protective layers."
-            WeatherCondition.CLEAR -> if (temp >= 22.0) " Bright sun favors airy, luminous tones." else ""
+            WeatherCondition.RAIN -> " " + context.getString(R.string.weather_advice_rain)
+            WeatherCondition.SNOW -> " " + context.getString(R.string.weather_advice_snow)
+            WeatherCondition.STORM -> " " + context.getString(R.string.weather_advice_storm)
+            WeatherCondition.CLEAR -> if (temp >= 22.0) " " + context.getString(R.string.weather_advice_sunny) else ""
             else -> ""
         }
         val windAddOn = if (weather.windSpeedKmh >= 22.0 && conditionAddOn.isEmpty()) {
-            " Breezy outside—consider a wind-ready layer."
+            " " + context.getString(
+                R.string.weather_advice_windy,
+                AppLocaleManager.formatInteger(weather.windSpeedKmh.roundToInt(), language)
+            )
         } else ""
         return (base + conditionAddOn + windAddOn).trim()
+    }
+
+    fun buildMatchReason(
+        item: ClothingItem,
+        weather: WeatherInfo,
+        context: Context? = null,
+        language: SupportedLanguage = SupportedLanguage.EN
+    ): String {
+        val temp = weather.temperatureCelsius
+        val isColdWeather = temp < 15.0 ||
+            weather.condition == WeatherCondition.SNOW ||
+            (weather.condition == WeatherCondition.STORM && temp < 18.0)
+
+        val rawGroupLabel = item.colorGroup.ifBlank {
+            ColorGroupClassifier.classifyHex(item.hexColor).label
+        }
+        val groupLabel = WadaColorLocalizer.translateFamily(rawGroupLabel, language, context)
+
+        val weatherTag = if (context == null) {
+            when (item.thermalType.uppercase()) {
+                "WARM" -> when {
+                    weather.condition == WeatherCondition.SNOW -> "Warm • Snow-ready"
+                    weather.condition == WeatherCondition.RAIN -> "Warm • Rain-ready"
+                    else -> "Warm • Cold-ready"
+                }
+                "LIGHT" -> if (temp >= 24.0) "Light • Warm weather" else "Light • Normal weather"
+                else -> when {
+                    weather.condition == WeatherCondition.RAIN && (item.category == "Bottoms" || item.category == "Shoes") -> "Rain-ready"
+                    weather.condition == WeatherCondition.SNOW -> "Winter-ready"
+                    temp >= 24.0 -> "Breezy tone"
+                    isColdWeather -> "Cool-day tone"
+                    else -> "Palette match"
+                }
+            }
+        } else {
+            when (item.thermalType.uppercase()) {
+                "WARM" -> when {
+                    weather.condition == WeatherCondition.SNOW -> context.getString(R.string.weather_tag_warm_snow)
+                    weather.condition == WeatherCondition.RAIN -> context.getString(R.string.weather_tag_warm_rain)
+                    else -> context.getString(R.string.weather_tag_warm_cold)
+                }
+                "LIGHT" -> if (temp >= 24.0) {
+                    context.getString(R.string.weather_tag_light_warm)
+                } else {
+                    context.getString(R.string.weather_tag_light_normal)
+                }
+                else -> when {
+                    weather.condition == WeatherCondition.RAIN && (item.category == "Bottoms" || item.category == "Shoes") ->
+                        context.getString(R.string.weather_tag_rain_ready)
+                    weather.condition == WeatherCondition.SNOW ->
+                        context.getString(R.string.weather_tag_winter_ready)
+                    temp >= 24.0 -> context.getString(R.string.weather_tag_breezy)
+                    isColdWeather -> context.getString(R.string.weather_tag_cool_day)
+                    else -> context.getString(R.string.weather_tag_palette_match)
+                }
+            }
+        }
+        return "$groupLabel • $weatherTag"
     }
 
     /**
@@ -296,7 +413,9 @@ object WeatherOutfitAdvisor {
     fun suggestMatches(
         clothes: List<ClothingItem>,
         combination: WadaCombination,
-        weather: WeatherInfo
+        weather: WeatherInfo,
+        context: Context? = null,
+        language: SupportedLanguage = SupportedLanguage.EN
     ): List<WeatherGarmentMatch> {
         if (clothes.isEmpty() || combination.colors.isEmpty()) return emptyList()
 
@@ -343,27 +462,9 @@ object WeatherOutfitAdvisor {
                 minDeltaE + thermalScore
             } ?: return@mapNotNull null
 
-            val groupLabel = scored.colorGroup.ifBlank {
-                ColorGroupClassifier.classifyHex(scored.hexColor).label
-            }
-            val weatherTag = when (scored.thermalType.uppercase()) {
-                "WARM" -> when {
-                    weather.condition == WeatherCondition.SNOW -> "Warm • Snow-ready"
-                    weather.condition == WeatherCondition.RAIN -> "Warm • Rain-ready"
-                    else -> "Warm • Cold-ready"
-                }
-                "LIGHT" -> if (temp >= 24.0) "Light • Warm weather" else "Light • Normal weather"
-                else -> when {
-                    weather.condition == WeatherCondition.RAIN && (category == "Bottoms" || category == "Shoes") -> "Rain-ready"
-                    weather.condition == WeatherCondition.SNOW -> "Winter-ready"
-                    temp >= 24.0 -> "Breezy tone"
-                    isColdWeather -> "Cool-day tone"
-                    else -> "Palette match"
-                }
-            }
             WeatherGarmentMatch(
                 item = scored,
-                reason = "$groupLabel • $weatherTag"
+                reason = buildMatchReason(scored, weather, context, language)
             )
         }
     }

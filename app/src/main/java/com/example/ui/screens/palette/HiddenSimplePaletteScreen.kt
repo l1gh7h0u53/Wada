@@ -33,9 +33,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Palette
@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -60,13 +61,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
 import com.example.util.PaletteExportHelper
 import com.example.util.PaletteSortMode
+import com.example.util.SupportedLanguage
 import com.example.util.TraditionalWadaColor
+import com.example.util.WadaColorLocalizer
 import com.example.util.WadaColorRegistry
 
 /**
@@ -103,6 +108,7 @@ fun HiddenSimplePaletteScreen(
     onExit: () -> Unit,
     onBack: (() -> Unit)? = null,
     startInListView: Boolean = true,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -136,14 +142,14 @@ fun HiddenSimplePaletteScreen(
     val isLimitExceeded = remember(searchQuery) {
         WadaColorRegistry.isPaletteIdLimitExceeded(searchQuery)
     }
-    val filteredCombinations = remember(combinations, wadaColors, searchQuery, isLimitExceeded) {
+    val filteredCombinations = remember(combinations, wadaColors, searchQuery, isLimitExceeded, selectedLanguage, context) {
         if (isLimitExceeded) emptyList()
-        else WadaColorRegistry.filterCombinations(combinations, wadaColors, searchQuery)
+        else WadaColorRegistry.filterCombinations(combinations, wadaColors, searchQuery, selectedLanguage, context)
     }
 
     // Precompute all palette row models once using O(1) hex lookup + cached fallback
-    val rowModelsById = remember(combinations, wadaColors) {
-        val directLookup = WadaColorRegistry.buildTraditionalColorLookup(wadaColors)
+    val rowModelsById = remember(combinations, wadaColors, selectedLanguage, context) {
+        val directLookup = WadaColorRegistry.buildTraditionalColorLookup(wadaColors, selectedLanguage, context)
         val fallbackCache = HashMap<String, TraditionalWadaColor>(64)
         val parsedColorCache = HashMap<String, Color>(256)
 
@@ -151,13 +157,13 @@ fun HiddenSimplePaletteScreen(
             val parsedColors = combo.colors.map { hex ->
                 parsedColorCache.getOrPut(hex) { ColorUtils.parseSafeColor(hex) }
             }
-            val subtitle = if (combo.name.isNotBlank()) {
+            val subtitle = if (selectedLanguage == SupportedLanguage.EN && combo.name.isNotBlank()) {
                 combo.name
             } else {
                 combo.colors.joinToString(" • ") { hex ->
                     val upper = hex.trim().uppercase()
                     directLookup[upper]?.wadaName ?: fallbackCache.getOrPut(upper) {
-                        WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors)
+                        WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, selectedLanguage, context)
                     }.wadaName
                 }
             }
@@ -165,7 +171,10 @@ fun HiddenSimplePaletteScreen(
                 combination = combo,
                 parsedColors = parsedColors,
                 subtitle = subtitle,
-                partBadgeText = "P${combo.part}"
+                partBadgeText = context.getString(
+                    R.string.recreatable_part_badge,
+                    AppLocaleManager.formatInteger(combo.part, selectedLanguage)
+                )
             )
         }
     }
@@ -257,6 +266,7 @@ fun HiddenSimplePaletteScreen(
                         activeTransitionId = activeTransitionId,
                         searchQuery = searchQuery,
                         sortMode = sortMode,
+                        selectedLanguage = selectedLanguage,
                         isLimitExceeded = isLimitExceeded,
                         listState = listState,
                         sharedTransitionScope = this@SharedTransitionLayout,
@@ -296,6 +306,7 @@ fun HiddenSimplePaletteScreen(
                         totalCount = if (isUnfilteredFullCatalog) displayCatalogTotal else navigationList.size.coerceAtLeast(1),
                         usePaletteIdInCounter = showCatalogIdInCounter,
                         wadaColors = wadaColors,
+                        selectedLanguage = selectedLanguage,
                         isSelected = selectedCombination?.id == detailCombo.id,
                         showBackToList = startInListView,
                         enableSharedTransition = activeTransitionId == detailCombo.id,
@@ -322,10 +333,18 @@ fun HiddenSimplePaletteScreen(
                         },
                         onApply = { onSelectPalette(detailCombo) },
                         onExportPng = {
-                            PaletteExportHelper.exportAndSharePalette(context, detailCombo, wadaColors)
+                            PaletteExportHelper.exportAndSharePalette(
+                                context,
+                                detailCombo,
+                                wadaColors,
+                                selectedLanguage
+                            )
                             Toast.makeText(
                                 context,
-                                "Exporting Palette No. ${detailCombo.id} as PNG...",
+                                context.getString(
+                                    R.string.toast_exporting_palette,
+                                    AppLocaleManager.formatInteger(detailCombo.id, selectedLanguage)
+                                ),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -345,6 +364,7 @@ private fun AllPalettesListView(
     activeTransitionId: Int?,
     searchQuery: String,
     sortMode: PaletteSortMode,
+    selectedLanguage: SupportedLanguage,
     isLimitExceeded: Boolean,
     listState: LazyListState,
     sharedTransitionScope: SharedTransitionScope,
@@ -380,7 +400,7 @@ private fun AllPalettesListView(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Exit All Palettes Mode",
+                    contentDescription = stringResource(R.string.cd_exit_all_palettes),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp)
                 )
@@ -393,9 +413,15 @@ private fun AllPalettesListView(
                 modifier = Modifier.testTag("hidden_palette_counter")
             ) {
                 val counterLabel = when {
-                    isLimitExceeded || filteredRows.isEmpty() -> "0 MATCHES"
-                    searchQuery.isNotBlank() -> "${filteredRows.size} MATCHES"
-                    else -> "ALL ${totalPaletteCount.coerceAtLeast(1)} PALETTES"
+                    isLimitExceeded || filteredRows.isEmpty() -> stringResource(R.string.all_palettes_zero_matches)
+                    searchQuery.isNotBlank() -> stringResource(
+                        R.string.all_palettes_matches_count,
+                        AppLocaleManager.formatInteger(filteredRows.size, selectedLanguage)
+                    )
+                    else -> stringResource(
+                        R.string.all_palettes_all_count,
+                        AppLocaleManager.formatInteger(totalPaletteCount.coerceAtLeast(1), selectedLanguage)
+                    )
                 }
                 Text(
                     text = counterLabel,
@@ -419,7 +445,7 @@ private fun AllPalettesListView(
                 }
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = "$badgeCount",
+                        text = AppLocaleManager.formatInteger(badgeCount, selectedLanguage),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -436,7 +462,7 @@ private fun AllPalettesListView(
             onValueChange = onSearchQueryChange,
             placeholder = {
                 Text(
-                    text = "Search ID (e.g. 42) or color name...",
+                    text = stringResource(R.string.all_palettes_search_placeholder),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -446,7 +472,7 @@ private fun AllPalettesListView(
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
-                    contentDescription = "Search palettes",
+                    contentDescription = stringResource(R.string.cd_search_palettes),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -459,7 +485,7 @@ private fun AllPalettesListView(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Clear search",
+                            contentDescription = stringResource(R.string.cd_clear_search),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -495,21 +521,21 @@ private fun AllPalettesListView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             PaletteSortPillChip(
-                label = PaletteSortMode.NUMERIC.label,
+                label = stringResource(PaletteSortMode.NUMERIC.labelRes),
                 icon = Icons.Filled.Tag,
                 selected = sortMode == PaletteSortMode.NUMERIC,
                 onClick = { onSortModeChange(PaletteSortMode.NUMERIC) },
                 modifier = Modifier.testTag("all_palettes_sort_numeric_chip")
             )
             PaletteSortPillChip(
-                label = PaletteSortMode.MOST_FREQUENT_COLORS.label,
+                label = stringResource(PaletteSortMode.MOST_FREQUENT_COLORS.labelRes),
                 icon = Icons.Filled.AutoAwesome,
                 selected = sortMode == PaletteSortMode.MOST_FREQUENT_COLORS,
                 onClick = { onSortModeChange(PaletteSortMode.MOST_FREQUENT_COLORS) },
                 modifier = Modifier.testTag("all_palettes_sort_frequent_chip")
             )
             PaletteSortPillChip(
-                label = PaletteSortMode.COLOR_HUE.label,
+                label = stringResource(PaletteSortMode.COLOR_HUE.labelRes),
                 icon = Icons.Filled.Palette,
                 selected = sortMode == PaletteSortMode.COLOR_HUE,
                 onClick = { onSortModeChange(PaletteSortMode.COLOR_HUE) },
@@ -569,7 +595,7 @@ private fun AllPalettesListView(
                             }
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
-                                text = "Nice try!",
+                                text = stringResource(R.string.limit_349_title),
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -577,7 +603,7 @@ private fun AllPalettesListView(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "There is a limit to the Palettes (1–348), so try 348 instead.",
+                                text = stringResource(R.string.limit_349_body),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -602,7 +628,7 @@ private fun AllPalettesListView(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "#348",
+                                    text = AppLocaleManager.ltrIsolate(stringResource(R.string.limit_349_btn)),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -634,14 +660,14 @@ private fun AllPalettesListView(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "No Matching Palettes",
+                                text = stringResource(R.string.all_palettes_empty_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Try searching another palette ID (1–348) or color name like Indigo, Sakura, or Green.",
+                                text = stringResource(R.string.all_palettes_empty_body),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -654,7 +680,10 @@ private fun AllPalettesListView(
                                     .heightIn(min = 48.dp)
                                     .testTag("all_palettes_clear_search_empty_btn")
                             ) {
-                                Text("Clear Search", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    stringResource(R.string.all_palettes_clear_search_btn),
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             }
                         }
                     }
@@ -679,6 +708,7 @@ private fun AllPalettesListView(
                         val combo = rowModel.combination
                         PaletteListCardItem(
                             rowModel = rowModel,
+                            selectedLanguage = selectedLanguage,
                             isSelected = selectedPaletteId == combo.id,
                             enableSharedTransition = activeTransitionId == combo.id,
                             sharedTransitionScope = sharedTransitionScope,
@@ -741,6 +771,7 @@ private fun PaletteSortPillChip(
 @Composable
 private fun PaletteListCardItem(
     rowModel: PaletteRowUiModel,
+    selectedLanguage: SupportedLanguage,
     isSelected: Boolean,
     enableSharedTransition: Boolean,
     sharedTransitionScope: SharedTransitionScope,
@@ -748,6 +779,7 @@ private fun PaletteListCardItem(
     onClick: () -> Unit
 ) {
     val combination = rowModel.combination
+    val formattedId = AppLocaleManager.formatInteger(combination.id, selectedLanguage)
 
     with(sharedTransitionScope) {
         val cardSharedModifier = if (enableSharedTransition) {
@@ -829,7 +861,7 @@ private fun PaletteListCardItem(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "Palette #${combination.id}",
+                            text = stringResource(R.string.palette_number_title, formattedId),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -854,7 +886,7 @@ private fun PaletteListCardItem(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Active Palette",
+                                    contentDescription = stringResource(R.string.cd_active_palette),
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier
                                         .padding(3.dp)
@@ -865,8 +897,8 @@ private fun PaletteListCardItem(
                     }
 
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Open Palette #${combination.id}",
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = stringResource(R.string.cd_open_palette, formattedId),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
@@ -934,6 +966,7 @@ private fun PaletteDetailView(
     totalCount: Int,
     usePaletteIdInCounter: Boolean,
     wadaColors: List<WadaColor>,
+    selectedLanguage: SupportedLanguage,
     isSelected: Boolean,
     showBackToList: Boolean,
     enableSharedTransition: Boolean,
@@ -946,6 +979,10 @@ private fun PaletteDetailView(
     onApply: () -> Unit,
     onExportPng: () -> Unit
 ) {
+    val context = LocalContext.current
+    val localizedComboTitle = remember(combination, wadaColors, selectedLanguage, context) {
+        WadaColorLocalizer.localizedCombinationName(combination, wadaColors, selectedLanguage, context)
+    }
     with(sharedTransitionScope) {
         val cardSharedModifier = if (enableSharedTransition) {
             Modifier.sharedBounds(
@@ -1011,7 +1048,7 @@ private fun PaletteDetailView(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to All Palettes",
+                            contentDescription = stringResource(R.string.cd_back_to_all_palettes),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1026,7 +1063,7 @@ private fun PaletteDetailView(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Exit Simple Palette Mode",
+                            contentDescription = stringResource(R.string.cd_exit_simple_mode),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1041,7 +1078,11 @@ private fun PaletteDetailView(
                 ) {
                     val displayedNumber = if (usePaletteIdInCounter) combination.id else currentIndex + 1
                     Text(
-                        text = "PALETTE $displayedNumber OF $totalCount",
+                        text = stringResource(
+                            R.string.palette_x_of_y,
+                            AppLocaleManager.formatInteger(displayedNumber, selectedLanguage),
+                            AppLocaleManager.formatInteger(totalCount, selectedLanguage)
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.1.sp,
@@ -1057,7 +1098,10 @@ private fun PaletteDetailView(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = "P${combination.part}",
+                            text = stringResource(
+                                R.string.recreatable_part_badge,
+                                AppLocaleManager.formatInteger(combination.part, selectedLanguage)
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1096,15 +1140,18 @@ private fun PaletteDetailView(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Palette #${combination.id}",
+                                text = stringResource(
+                                    R.string.palette_number_title,
+                                    AppLocaleManager.formatInteger(combination.id, selectedLanguage)
+                                ),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = titleSharedModifier
                             )
-                            if (combination.name.isNotBlank()) {
+                            if (localizedComboTitle.isNotBlank()) {
                                 Text(
-                                    text = combination.name,
+                                    text = localizedComboTitle,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -1122,7 +1169,7 @@ private fun PaletteDetailView(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.IosShare,
-                                contentDescription = "Export High-Res PNG",
+                                contentDescription = stringResource(R.string.cd_export_palette_png),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1153,8 +1200,8 @@ private fun PaletteDetailView(
                         combination.colors.forEachIndexed { idx, hex ->
                             val parsedColor = parsedColors.getOrElse(idx) { ColorUtils.parseSafeColor(hex) }
                             val textColor = ColorUtils.getContrastingTextColor(parsedColor)
-                            val traditional = remember(hex, wadaColors) {
-                                WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors)
+                            val traditional = remember(hex, wadaColors, selectedLanguage, context) {
+                                WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, selectedLanguage, context)
                             }
 
                             Surface(
@@ -1197,7 +1244,7 @@ private fun PaletteDetailView(
                                         modifier = Modifier.padding(start = 8.dp)
                                     ) {
                                         Text(
-                                            text = hex.uppercase(),
+                                            text = AppLocaleManager.ltrIsolate(hex.uppercase()),
                                             color = textColor,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
@@ -1212,8 +1259,13 @@ private fun PaletteDetailView(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    val lore = remember(combination.id) {
-                        PaletteExportHelper.getHarmonyLoreForPalette(combination)
+                    val lore = remember(combination.id, wadaColors, selectedLanguage, context) {
+                        PaletteExportHelper.getHarmonyLoreForPalette(
+                            combination = combination,
+                            wadaColors = wadaColors,
+                            context = context,
+                            language = selectedLanguage
+                        )
                     }
                     Surface(
                         shape = CircleShape,
@@ -1254,7 +1306,7 @@ private fun PaletteDetailView(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Previous Palette"
+                        contentDescription = stringResource(R.string.cd_previous_palette)
                     )
                 }
 
@@ -1286,7 +1338,11 @@ private fun PaletteDetailView(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isSelected) "Selected Palette" else "Apply Palette",
+                        text = if (isSelected) {
+                            stringResource(R.string.hidden_selected_palette)
+                        } else {
+                            stringResource(R.string.hidden_apply_palette)
+                        },
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -1301,7 +1357,7 @@ private fun PaletteDetailView(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Next Palette"
+                        contentDescription = stringResource(R.string.cd_next_palette)
                     )
                 }
             }

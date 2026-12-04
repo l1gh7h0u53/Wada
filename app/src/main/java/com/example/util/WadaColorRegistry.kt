@@ -1,5 +1,8 @@
 package com.example.util
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
 
@@ -36,10 +39,10 @@ data class WadaColorFilterPill(
 /**
  * Sorting options for browsing all Sanzo Wada palettes in Show All Palettes.
  */
-enum class PaletteSortMode(val label: String) {
-    NUMERIC("Default"),
-    MOST_FREQUENT_COLORS("Most Frequent Colors"),
-    COLOR_HUE("Color Hue")
+enum class PaletteSortMode(val label: String, @StringRes val labelRes: Int) {
+    NUMERIC("Default", R.string.sort_default),
+    MOST_FREQUENT_COLORS("Most Frequent Colors", R.string.sort_most_frequent_colors),
+    COLOR_HUE("Color Hue", R.string.sort_color_hue)
 }
 
 /**
@@ -81,9 +84,14 @@ object WadaColorRegistry {
 
     /**
      * Resolves traditional Japanese details (Kanji, Romaji, translation, family)
-     * for any Sanzo Wada color based on its dictionary name and hue.
+     * for any Sanzo Wada color based on its dictionary name and hue, translating
+     * the color name, meaning, and family into [language] while keeping Japanese kanji badges.
      */
-    fun resolveTraditionalDetails(color: WadaColor): TraditionalWadaColor {
+    fun resolveTraditionalDetails(
+        color: WadaColor,
+        language: SupportedLanguage = SupportedLanguage.EN,
+        context: Context? = null
+    ): TraditionalWadaColor {
         val name = color.name
         val hex = color.hex
 
@@ -174,12 +182,12 @@ object WadaColorRegistry {
 
         return TraditionalWadaColor(
             index = color.index,
-            wadaName = name,
+            wadaName = WadaColorLocalizer.translateColorName(name, language, context),
             hex = hex,
             japaneseRomaji = romaji,
             japaneseKanji = kanji,
-            englishMeaning = meaning,
-            colorFamily = family
+            englishMeaning = WadaColorLocalizer.translateMeaning(meaning, language, context),
+            colorFamily = WadaColorLocalizer.translateFamily(family, language, context)
         )
     }
 
@@ -187,11 +195,18 @@ object WadaColorRegistry {
      * Precomputes an O(1) lookup map from normalized uppercase hex string to [TraditionalWadaColor]
      * so scrolling lists avoid repeated Delta-E scans on the UI thread.
      */
-    fun buildTraditionalColorLookup(wadaColors: List<WadaColor>): Map<String, TraditionalWadaColor> {
+    fun buildTraditionalColorLookup(
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN,
+        context: Context? = null
+    ): Map<String, TraditionalWadaColor> {
         if (wadaColors.isEmpty()) return emptyMap()
         val map = HashMap<String, TraditionalWadaColor>(wadaColors.size * 2)
         for (color in wadaColors) {
-            map.putIfAbsent(color.hex.trim().uppercase(), resolveTraditionalDetails(color))
+            map.putIfAbsent(
+                color.hex.trim().uppercase(),
+                resolveTraditionalDetails(color, language, context)
+            )
         }
         return map
     }
@@ -199,23 +214,28 @@ object WadaColorRegistry {
     /**
      * Finds the closest Traditional Wada Color for any garment hex color string.
      */
-    fun findClosestTraditionalColor(garmentHex: String, wadaColors: List<WadaColor>): TraditionalWadaColor {
+    fun findClosestTraditionalColor(
+        garmentHex: String,
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN,
+        context: Context? = null
+    ): TraditionalWadaColor {
         if (wadaColors.isEmpty()) {
             return TraditionalWadaColor(
                 index = 1,
-                wadaName = "Wada Neutral",
+                wadaName = WadaColorLocalizer.translateColorName("Wada Neutral", language, context),
                 hex = garmentHex,
                 japaneseRomaji = "Sumi",
                 japaneseKanji = "墨",
-                englishMeaning = "Charcoal Tone",
-                colorFamily = "Neutral"
+                englishMeaning = WadaColorLocalizer.translateMeaning("Charcoal Tone", language, context),
+                colorFamily = WadaColorLocalizer.translateFamily("Neutral", language, context)
             )
         }
 
         val normalizedHex = garmentHex.trim()
         for (wadaColor in wadaColors) {
             if (wadaColor.hex.trim().equals(normalizedHex, ignoreCase = true)) {
-                return resolveTraditionalDetails(wadaColor)
+                return resolveTraditionalDetails(wadaColor, language, context)
             }
         }
 
@@ -230,7 +250,7 @@ object WadaColorRegistry {
             }
         }
 
-        return resolveTraditionalDetails(closest)
+        return resolveTraditionalDetails(closest, language, context)
     }
 
     /**
@@ -261,7 +281,9 @@ object WadaColorRegistry {
     fun matchesWadaColorSearch(
         garmentHex: String,
         searchQuery: String,
-        wadaColors: List<WadaColor>
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN,
+        context: Context? = null
     ): Boolean {
         val query = searchQuery.trim().lowercase()
         if (query.isEmpty()) return true
@@ -270,27 +292,37 @@ object WadaColorRegistry {
             return true
         }
 
-        val closest = findClosestTraditionalColor(garmentHex, wadaColors)
+        val closestEn = findClosestTraditionalColor(garmentHex, wadaColors)
+        val closestLoc = if (language == SupportedLanguage.EN) closestEn else {
+            findClosestTraditionalColor(garmentHex, wadaColors, language, context)
+        }
 
-        // 1. Direct textual match on the garment's closest Wada color
-        if (closest.wadaName.lowercase().contains(query) ||
-            closest.japaneseRomaji.lowercase().contains(query) ||
-            closest.japaneseKanji.contains(query) ||
-            closest.englishMeaning.lowercase().contains(query) ||
-            closest.colorFamily.lowercase().contains(query)
+        // 1. Direct textual match on either localized or English Wada color metadata
+        if (closestEn.wadaName.lowercase().contains(query) ||
+            closestEn.japaneseRomaji.lowercase().contains(query) ||
+            closestEn.japaneseKanji.contains(query) ||
+            closestEn.englishMeaning.lowercase().contains(query) ||
+            closestEn.colorFamily.lowercase().contains(query) ||
+            closestLoc.wadaName.lowercase().contains(query) ||
+            closestLoc.englishMeaning.lowercase().contains(query) ||
+            closestLoc.colorFamily.lowercase().contains(query)
         ) {
             return true
         }
 
-        // 2. Perceptual match: if the query targets a specific Wada color,
+        // 2. Perceptual match: if the query targets a specific Wada color in either active language or English,
         // match garments that are perceptually close (Delta-E < 26) to that target Wada color
         val matchingTargetColors = wadaColors.filter { wada ->
-            val trad = resolveTraditionalDetails(wada)
-            trad.wadaName.lowercase().contains(query) ||
-            trad.japaneseRomaji.lowercase().contains(query) ||
-            trad.japaneseKanji.contains(query) ||
-            trad.englishMeaning.lowercase().contains(query) ||
-            trad.colorFamily.lowercase().contains(query)
+            val tradEn = resolveTraditionalDetails(wada)
+            val tradLoc = if (language == SupportedLanguage.EN) tradEn else resolveTraditionalDetails(wada, language, context)
+            tradEn.wadaName.lowercase().contains(query) ||
+                tradEn.japaneseRomaji.lowercase().contains(query) ||
+                tradEn.japaneseKanji.contains(query) ||
+                tradEn.englishMeaning.lowercase().contains(query) ||
+                tradEn.colorFamily.lowercase().contains(query) ||
+                tradLoc.wadaName.lowercase().contains(query) ||
+                tradLoc.englishMeaning.lowercase().contains(query) ||
+                tradLoc.colorFamily.lowercase().contains(query)
         }
 
         for (target in matchingTargetColors) {
@@ -336,7 +368,9 @@ object WadaColorRegistry {
     fun filterCombinations(
         combinations: List<WadaCombination>,
         wadaColors: List<WadaColor>,
-        searchQuery: String
+        searchQuery: String,
+        language: SupportedLanguage = SupportedLanguage.EN,
+        context: Context? = null
     ): List<WadaCombination> {
         val raw = searchQuery.trim()
         if (raw.isEmpty()) return combinations
@@ -380,21 +414,29 @@ object WadaColorRegistry {
                 .sortedBy { it.id }
         }
 
-        val colorByHex = wadaColors.associate {
-            it.hex.trim().uppercase() to resolveTraditionalDetails(it)
+        val colorByHexEn = buildTraditionalColorLookup(wadaColors)
+        val colorByHexLoc = if (language == SupportedLanguage.EN) {
+            colorByHexEn
+        } else {
+            buildTraditionalColorLookup(wadaColors, language, context)
         }
 
         val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.isNotBlank() }
 
         fun colorSearchText(hex: String): String {
-            val trad = colorByHex[hex.trim().uppercase()] ?: findClosestTraditionalColor(hex, wadaColors)
+            val upperHex = hex.trim().uppercase()
+            val tradEn = colorByHexEn[upperHex] ?: findClosestTraditionalColor(hex, wadaColors)
+            val tradLoc = colorByHexLoc[upperHex] ?: findClosestTraditionalColor(hex, wadaColors, language, context)
             return buildString {
                 append(hex.lowercase()).append(' ')
-                append(trad.wadaName.lowercase()).append(' ')
-                append(trad.japaneseRomaji.lowercase()).append(' ')
-                append(trad.japaneseKanji).append(' ')
-                append(trad.englishMeaning.lowercase()).append(' ')
-                append(trad.colorFamily.lowercase())
+                append(tradEn.wadaName.lowercase()).append(' ')
+                append(tradEn.japaneseRomaji.lowercase()).append(' ')
+                append(tradEn.japaneseKanji).append(' ')
+                append(tradEn.englishMeaning.lowercase()).append(' ')
+                append(tradEn.colorFamily.lowercase()).append(' ')
+                append(tradLoc.wadaName.lowercase()).append(' ')
+                append(tradLoc.englishMeaning.lowercase()).append(' ')
+                append(tradLoc.colorFamily.lowercase())
             }
         }
 

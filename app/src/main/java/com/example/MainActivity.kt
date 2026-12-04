@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,10 +12,15 @@ import androidx.compose.ui.Modifier
 import com.example.data.AppDatabase
 import com.example.data.ClothingRepository
 import com.example.ui.screens.MainScreen
+import com.example.util.AppLocaleManager
 import com.example.viewmodel.WardrobeViewModel
 import com.example.viewmodel.WardrobeViewModelFactory
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.applyToBaseContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

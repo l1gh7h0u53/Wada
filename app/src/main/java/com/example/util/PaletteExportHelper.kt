@@ -13,11 +13,11 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import java.io.File
 import java.io.FileOutputStream
-import java.io.OutputStream
 
 /**
  * Educational snippet explaining the color harmony principles of a Sanzo Wada combination.
@@ -42,45 +42,101 @@ object PaletteExportHelper {
      */
     fun getHarmonyLoreForPalette(
         combination: WadaCombination,
-        wadaColors: List<WadaColor> = emptyList()
+        wadaColors: List<WadaColor> = emptyList(),
+        context: Context? = null,
+        language: SupportedLanguage = SupportedLanguage.EN
     ): PaletteHarmonyLore {
         val count = combination.colors.size
         val id = combination.id
 
-        // Classify harmony type based on count, palette attributes, and Sanzo Wada's taxonomy
+        val localizedName = if (context != null && language != SupportedLanguage.EN) {
+            WadaColorLocalizer.localizedCombinationName(combination, wadaColors, language, context)
+        } else {
+            combination.name
+        }
+
+        if (context == null || language == SupportedLanguage.EN) {
+            val harmonyType = when (count) {
+                2 -> "Dyadic Duotone Harmony (2-Color Balance)"
+                3 -> "Triadic Resonance (3-Color Contrast & Anchor)"
+                4 -> "Tetradic Orchestration (4-Color Symphony)"
+                else -> "Multi-Tone Synthesis (${count}-Color Suite)"
+            }
+
+            val principle = when {
+                id in 1..20 -> "Classic High-Contrast Grounding"
+                id in 21..60 -> "Organic Earth & Botanical Resonance"
+                id in 61..120 -> "Seasonal Dento-iro (Court Elegance)"
+                id in 121..180 -> "Modernist Avant-Garde Complementaries"
+                id in 181..240 -> "Muted Pastel & Subtle Tonal Shift"
+                id in 241..300 -> "Dramatic Chiaroscuro & Saturated Accents"
+                else -> "Complex Expressive Polychromy"
+            }
+
+            val description = when (count) {
+                2 -> "Sanzo Wada paired these two tones with intentional lightness delta, ensuring one tone serves as a quiet canvas while the other delivers vibrant chromatic resonance."
+                3 -> "Built upon Wada's hallmark 1930s tripartite formula: a grounding base tone (frequently an indigo or deep neutral), a luminous mediating tone, and an energetic chromatic accent."
+                4 -> "Combines two pairs of balanced complements. Wada calibrated the chroma so no individual tone overwhelms the ensemble, maintaining unified visual hierarchy."
+                else -> "An intricate multi-chromatic palette demonstrating Sanzo Wada's pioneering Meiji-Showa research into modern color synthesis and textile rhythm."
+            }
+
+            val advice = when (count) {
+                2 -> "Ideal for minimalist duotone design, poster graphics, or pairing a tailored jacket with a statement top."
+                3 -> "Recommended 60-30-10 distribution in design and fashion: 60% dominant base, 30% secondary structure, and 10% high-impact accent."
+                4 -> "Distribute across four primary canvas components (e.g. background, header cards, icons, and CTA buttons) for a complete brand design system."
+                else -> "Use as a complete UI design token palette or multi-layered architectural styling suite."
+            }
+
+            return PaletteHarmonyLore(
+                title = context?.getString(
+                    R.string.harmony_lore_title_format,
+                    combination.id,
+                    localizedName
+                ) ?: "Palette #${combination.id}: ${combination.name}",
+                principle = principle,
+                description = description,
+                harmonyType = harmonyType,
+                applicationAdvice = advice
+            )
+        }
+
         val harmonyType = when (count) {
-            2 -> "Dyadic Duotone Harmony (2-Color Balance)"
-            3 -> "Triadic Resonance (3-Color Contrast & Anchor)"
-            4 -> "Tetradic Orchestration (4-Color Symphony)"
-            else -> "Multi-Tone Synthesis (${count}-Color Suite)"
+            2 -> context.getString(R.string.harmony_type_2)
+            3 -> context.getString(R.string.harmony_type_3)
+            4 -> context.getString(R.string.harmony_type_4)
+            else -> context.getString(R.string.harmony_type_multi)
         }
 
         val principle = when {
-            id in 1..20 -> "Classic High-Contrast Grounding"
-            id in 21..60 -> "Organic Earth & Botanical Resonance"
-            id in 61..120 -> "Seasonal Dento-iro (Court Elegance)"
-            id in 121..180 -> "Modernist Avant-Garde Complementaries"
-            id in 181..240 -> "Muted Pastel & Subtle Tonal Shift"
-            id in 241..300 -> "Dramatic Chiaroscuro & Saturated Accents"
-            else -> "Complex Expressive Polychromy"
+            id in 1..20 -> context.getString(R.string.harmony_principle_1_20)
+            id in 21..60 -> context.getString(R.string.harmony_principle_21_60)
+            id in 61..120 -> context.getString(R.string.harmony_principle_61_120)
+            id in 121..180 -> context.getString(R.string.harmony_principle_121_180)
+            id in 181..240 -> context.getString(R.string.harmony_principle_181_240)
+            id in 241..300 -> context.getString(R.string.harmony_principle_241_300)
+            else -> context.getString(R.string.harmony_principle_301_348)
         }
 
         val description = when (count) {
-            2 -> "Sanzo Wada paired these two tones with intentional lightness delta, ensuring one tone serves as a quiet canvas while the other delivers vibrant chromatic resonance."
-            3 -> "Built upon Wada's hallmark 1930s tripartite formula: a grounding base tone (frequently an indigo or deep neutral), a luminous mediating tone, and an energetic chromatic accent."
-            4 -> "Combines two pairs of balanced complements. Wada calibrated the chroma so no individual tone overwhelms the ensemble, maintaining unified visual hierarchy."
-            else -> "An intricate multi-chromatic palette demonstrating Sanzo Wada's pioneering Meiji-Showa research into modern color synthesis and textile rhythm."
+            2 -> context.getString(R.string.harmony_desc_count_2)
+            3 -> context.getString(R.string.harmony_desc_count_3)
+            4 -> context.getString(R.string.harmony_desc_count_4)
+            else -> context.getString(R.string.harmony_desc_count_multi)
         }
 
         val advice = when (count) {
-            2 -> "Ideal for minimalist duotone design, poster graphics, or pairing a tailored jacket with a statement top."
-            3 -> "Recommended 60-30-10 distribution in design and fashion: 60% dominant base, 30% secondary structure, and 10% high-impact accent."
-            4 -> "Distribute across four primary canvas components (e.g. background, header cards, icons, and CTA buttons) for a complete brand design system."
-            else -> "Use as a complete UI design token palette or multi-layered architectural styling suite."
+            2 -> context.getString(R.string.harmony_advice_2)
+            3 -> context.getString(R.string.harmony_advice_3)
+            4 -> context.getString(R.string.harmony_advice_4)
+            else -> context.getString(R.string.harmony_advice_multi)
         }
 
         return PaletteHarmonyLore(
-            title = "Palette #${combination.id}: ${combination.name}",
+            title = context.getString(
+                R.string.harmony_lore_title_format,
+                combination.id,
+                localizedName
+            ),
             principle = principle,
             description = description,
             harmonyType = harmonyType,
@@ -90,16 +146,19 @@ object PaletteExportHelper {
 
     /**
      * Generates a high-resolution 1200x1600 PNG bitmap representing the palette
-     * with archival typography, swatches, Wada naming, and hex color codes.
+     * with archival typography, swatches, Wada naming, kanji badges, and hex color codes.
      */
     fun renderHighResPaletteBitmap(
         combination: WadaCombination,
-        wadaColors: List<WadaColor>
+        wadaColors: List<WadaColor>,
+        context: Context? = null,
+        language: SupportedLanguage = SupportedLanguage.EN
     ): Bitmap {
         val width = 1200
         val height = 1600
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+        val isRtl = language.isRtl
 
         // Background: Washi paper cream tone
         val bgPaint = Paint().apply {
@@ -121,25 +180,35 @@ object PaletteExportHelper {
             color = android.graphics.Color.parseColor("#1A1817")
             textSize = 54f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
         }
 
-        // Subtitle / Japanese aesthetic text
+        // Subtitle / Localized aesthetic text
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.parseColor("#665F55")
             textSize = 28f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
         }
 
         val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.parseColor("#A64024") // Wada Shu-iro terracotta
             textSize = 24f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
         }
 
-        // Header text
-        canvas.drawText("SANZO WADA • HAISHOKU SŌKAN", 80f, 120f, tagPaint)
-        canvas.drawText("Palette No. ${combination.id}", 80f, 185f, titlePaint)
-        canvas.drawText(combination.name, 80f, 230f, subPaint)
+        val formattedId = AppLocaleManager.formatInteger(combination.id, language)
+        val formattedPart = AppLocaleManager.formatInteger(combination.part, language)
+        val localizedName = WadaColorLocalizer.localizedCombinationName(combination, wadaColors, language, context)
+        val headerTag = context?.getString(R.string.export_png_header_tag) ?: "SANZO WADA • HAISHOKU SŌKAN"
+        val paletteHeading = context?.getString(R.string.export_png_palette_number, formattedId, formattedPart)
+            ?: "NO. $formattedId • PART $formattedPart"
+        val headerX = if (isRtl) (width - 80f) else 80f
+
+        canvas.drawText(headerTag, headerX, 120f, tagPaint)
+        canvas.drawText(paletteHeading, headerX, 185f, titlePaint)
+        canvas.drawText(localizedName, headerX, 230f, subPaint)
 
         // Draw swatches
         val colors = combination.colors
@@ -147,7 +216,7 @@ object PaletteExportHelper {
         val swatchBottomY = 1420f
         val availableHeight = swatchBottomY - swatchStartY
         val spacing = 16f
-        val count = colors.size
+        val count = colors.size.coerceAtLeast(1)
         val totalSpacing = spacing * (count - 1)
         val itemHeight = (availableHeight - totalSpacing) / count
 
@@ -162,7 +231,7 @@ object PaletteExportHelper {
 
             val parsedColor = try {
                 android.graphics.Color.parseColor(hex)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 android.graphics.Color.DKGRAY
             }
 
@@ -176,12 +245,13 @@ object PaletteExportHelper {
             val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
             val textColor = if (luminance > 0.55) android.graphics.Color.parseColor("#151311") else android.graphics.Color.parseColor("#FFFFFF")
 
-            val traditional = WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors)
+            val traditional = WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, language, context)
 
             swatchTextPaint.apply {
                 color = textColor
                 textSize = 34f
                 typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
             }
 
             hexPaint.apply {
@@ -189,21 +259,25 @@ object PaletteExportHelper {
                 alpha = 220
                 textSize = 28f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textAlign = Paint.Align.LEFT
             }
 
-            // Draw color name and traditional kanji/romaji
             val textY = top + (itemHeight / 2) + 10f
             val nameText = if (traditional.japaneseKanji.isNotBlank()) {
                 "${traditional.wadaName} • ${traditional.japaneseKanji} (${traditional.japaneseRomaji})"
             } else {
                 traditional.wadaName
             }
-            canvas.drawText(nameText, 120f, textY, swatchTextPaint)
-
-            // Draw Hex code on the right side
             val hexText = hex.uppercase()
             val hexWidth = hexPaint.measureText(hexText)
-            canvas.drawText(hexText, width - 120f - hexWidth, textY, hexPaint)
+
+            if (isRtl) {
+                canvas.drawText(nameText, width - 120f, textY, swatchTextPaint)
+                canvas.drawText(hexText, 120f, textY, hexPaint)
+            } else {
+                canvas.drawText(nameText, 120f, textY, swatchTextPaint)
+                canvas.drawText(hexText, width - 120f - hexWidth, textY, hexPaint)
+            }
         }
 
         // Footer Branding
@@ -211,10 +285,13 @@ object PaletteExportHelper {
             color = android.graphics.Color.parseColor("#8C8274")
             textSize = 24f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
         }
+        val footerText = context?.getString(R.string.export_png_footer)
+            ?: "Curated with Wada Wardrobe • A Dictionary of Color Combinations (1930s)"
         canvas.drawText(
-            "Curated with Wada Wardrobe • A Dictionary of Color Combinations (1930s)",
-            80f,
+            footerText,
+            headerX,
             1480f,
             footerPaint
         )
@@ -229,9 +306,10 @@ object PaletteExportHelper {
     fun exportAndSharePalette(
         context: Context,
         combination: WadaCombination,
-        wadaColors: List<WadaColor>
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN
     ): Uri? {
-        val bitmap = renderHighResPaletteBitmap(combination, wadaColors)
+        val bitmap = renderHighResPaletteBitmap(combination, wadaColors, context, language)
         val fileName = "Wada_Palette_${combination.id}_${System.currentTimeMillis()}.png"
 
         var savedUri: Uri? = null
@@ -267,22 +345,24 @@ object PaletteExportHelper {
                 }
             }
 
+            val localizedName = WadaColorLocalizer.localizedCombinationName(combination, wadaColors, language, context)
+
             // Launch share sheet for external design apps (Figma, Canva, Photoshop, etc.)
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, savedUri)
                 putExtra(
                     Intent.EXTRA_SUBJECT,
-                    "Sanzo Wada Palette No. ${combination.id}: ${combination.name}"
+                    context.getString(R.string.share_palette_subject, combination.id)
                 )
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Exported Sanzo Wada Color Palette No. ${combination.id} (${combination.name}): ${combination.colors.joinToString(", ")} from Wada."
+                    context.getString(R.string.share_palette_body, combination.id, localizedName)
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
-            val chooser = Intent.createChooser(shareIntent, "Export Palette to Design App")
+            val chooser = Intent.createChooser(shareIntent, context.getString(R.string.share_palette_chooser_title))
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(chooser)
 
@@ -293,3 +373,4 @@ object PaletteExportHelper {
         return savedUri
     }
 }
+

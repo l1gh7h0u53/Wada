@@ -39,14 +39,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
 import com.example.ui.theme.WadaShapes
-import com.example.ui.theme.buildWadaText
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.WadaColorLocalizer
 import com.example.viewmodel.WardrobeViewModel
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -90,7 +93,7 @@ fun DigitizerStudioScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     icon = { Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 ) {
-                    Text("Camera Lens")
+                    Text(stringResource(R.string.digitizer_tab_camera))
                 }
                 SegmentedButton(
                     selected = activeStudioMode == 1,
@@ -98,7 +101,7 @@ fun DigitizerStudioScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     icon = { Icon(Icons.Filled.ColorLens, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 ) {
-                    Text("Swatch Canvas")
+                    Text(stringResource(R.string.digitizer_tab_swatch))
                 }
             }
 
@@ -106,7 +109,7 @@ fun DigitizerStudioScreen(
 
             // Apparel Category Selector Pill Row
             Text(
-                text = "ASSIGN CATEGORY",
+                text = stringResource(R.string.digitizer_assign_category),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -121,7 +124,7 @@ fun DigitizerStudioScreen(
                     FilterChip(
                         selected = isSelected,
                         onClick = { selectedCategory = cat },
-                        label = { Text(cat) },
+                        label = { Text(WadaColorLocalizer.localizedCategory(context, cat)) },
                         shape = WadaShapes.FilterPill,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -145,7 +148,11 @@ fun DigitizerStudioScreen(
                     selectedCategory = selectedCategory,
                     onDigitizePhoto = { file ->
                         viewModel.digitizePhoto(context, file, selectedCategory) {
-                            Toast.makeText(context, "Digitized & matched in wardrobe!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.toast_digitized_photo),
+                                Toast.LENGTH_SHORT
+                            ).show()
                             onDigitizeSuccess()
                         }
                     }
@@ -155,7 +162,14 @@ fun DigitizerStudioScreen(
                     selectedCategory = selectedCategory,
                     onDigitizeColor = { hex ->
                         viewModel.createVirtualGarment(context, selectedCategory, hex)
-                        Toast.makeText(context, "Saved $hex to wardrobe!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(
+                                R.string.toast_saved_swatch,
+                                AppLocaleManager.ltrIsolate(hex.uppercase())
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
                         onDigitizeSuccess()
                     }
                 )
@@ -215,13 +229,13 @@ private fun CameraLensSection(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Camera Permission Required",
+                    text = stringResource(R.string.digitizer_camera_perm_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Grant camera access to point your lens at clothing and sample natural dyes and fabric pigments.",
+                    text = stringResource(R.string.digitizer_camera_perm_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -232,7 +246,7 @@ private fun CameraLensSection(
                     shape = CircleShape,
                     modifier = Modifier.testTag("request_camera_perm_button")
                 ) {
-                    Text("Grant Permission")
+                    Text(stringResource(R.string.digitizer_grant_permission))
                 }
             }
         }
@@ -310,7 +324,11 @@ private fun CameraLensSection(
 
                                 override fun onError(exception: ImageCaptureException) {
                                     isCapturing = false
-                                    Toast.makeText(context, "Capture error: ${exception.message}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.toast_capture_error, exception.message ?: ""),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             }
                         )
@@ -330,7 +348,11 @@ private fun CameraLensSection(
                 if (isCapturing) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp))
                 } else {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = "Capture", modifier = Modifier.size(32.dp))
+                    Icon(
+                        Icons.Filled.CameraAlt,
+                        contentDescription = stringResource(R.string.cd_capture),
+                        modifier = Modifier.size(32.dp)
+                    )
                 }
             }
         }
@@ -346,6 +368,8 @@ private fun SwatchCanvasSection(
     selectedCategory: String,
     onDigitizeColor: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val localizedCategory = WadaColorLocalizer.localizedCategory(context, selectedCategory)
     val curatedSwatches = remember {
         listOf(
             "#1E2C3D" to "Kon-iro (Indigo)",
@@ -388,13 +412,16 @@ private fun SwatchCanvasSection(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = selectedHex.uppercase(),
+                        text = AppLocaleManager.ltrIsolate(selectedHex.uppercase()),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = ColorUtils.getContrastingTextColor(activeColor)
                     )
                     Text(
-                        text = "READY TO DIGITIZE FOR $selectedCategory".uppercase(),
+                        text = stringResource(
+                            R.string.digitizer_ready_for_cat,
+                            localizedCategory.uppercase()
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = ColorUtils.getContrastingTextColor(activeColor).copy(alpha = 0.8f)
                     )
@@ -406,7 +433,7 @@ private fun SwatchCanvasSection(
 
         // Grid of Curated Wada Swatches
         Text(
-            text = "SANZO WADA CURATED PIGMENTS",
+            text = stringResource(R.string.digitizer_curated_pigments),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
@@ -467,7 +494,7 @@ private fun SwatchCanvasSection(
                     }
                 }
             },
-            label = { Text("Custom Color Hex (e.g. #3D5A80)") },
+            label = { Text(stringResource(R.string.digitizer_custom_hex_label)) },
             singleLine = true,
             shape = WadaShapes.SwatchSquircle,
             modifier = Modifier.fillMaxWidth()
@@ -486,7 +513,10 @@ private fun SwatchCanvasSection(
         ) {
             Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Digitize & Save to $selectedCategory", style = MaterialTheme.typography.labelLarge)
+            Text(
+                stringResource(R.string.digitizer_save_to_cat, localizedCategory),
+                style = MaterialTheme.typography.labelLarge
+            )
         }
     }
 }

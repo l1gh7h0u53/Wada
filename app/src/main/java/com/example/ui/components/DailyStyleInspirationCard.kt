@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,19 +38,22 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.ClothingItem
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.SupportedLanguage
+import com.example.util.WadaColorLocalizer
 import com.example.util.WadaColorLore
 import com.example.util.WadaColorRegistry
 import com.example.util.WeatherCondition
 import com.example.util.WeatherGarmentMatch
+import com.example.util.WeatherOutfitAdvisor
 import com.example.util.WeatherState
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * DailyStyleInspirationCard showcases a deterministic daily color combination
@@ -64,6 +69,7 @@ fun DailyStyleInspirationCard(
     isApplied: Boolean,
     onApplyPalette: () -> Unit,
     modifier: Modifier = Modifier,
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     weatherEnabled: Boolean = false,
     weatherState: WeatherState = WeatherState.Disabled,
     weatherMatches: List<WeatherGarmentMatch> = emptyList(),
@@ -73,22 +79,31 @@ fun DailyStyleInspirationCard(
     onDisableWeather: () -> Unit = {},
     onSelectMatchedGarment: (ClothingItem) -> Unit = {}
 ) {
-    val todayLabel = remember {
-        SimpleDateFormat("MMM d", Locale.getDefault()).format(Date())
+    val context = LocalContext.current
+    val todayLabel = remember(selectedLanguage) {
+        AppLocaleManager.formatShortMonthDay(Date(), selectedLanguage)
     }
 
-    val traditionalSwatches = remember(displayedColors, wadaColors) {
+    val localizedComboName = remember(combination, wadaColors, selectedLanguage, context) {
+        WadaColorLocalizer.localizedCombinationName(combination, wadaColors, selectedLanguage, context)
+    }
+
+    val formattedComboId = remember(combination.id, selectedLanguage) {
+        AppLocaleManager.ltrIsolate(AppLocaleManager.formatInteger(combination.id, selectedLanguage))
+    }
+
+    val traditionalSwatches = remember(displayedColors, wadaColors, selectedLanguage, context) {
         displayedColors.map { hex ->
-            hex to WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors)
+            hex to WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, selectedLanguage, context)
         }
     }
 
-    val primaryColorLore = remember(traditionalSwatches) {
+    val primaryColorLore = remember(traditionalSwatches, selectedLanguage, context) {
         val lead = traditionalSwatches.firstOrNull()?.second
         val query = lead?.japaneseRomaji?.takeIf { it.isNotBlank() && it != "Wada" }
             ?: lead?.wadaName
             ?: ""
-        WadaColorLore.getLoreForQuery(query)
+        WadaColorLore.getLoreForQuery(query, selectedLanguage, context)
     }
 
     Card(
@@ -133,7 +148,7 @@ fun DailyStyleInspirationCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "DAILY INSPIRATION",
+                                text = stringResource(R.string.daily_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -160,7 +175,7 @@ fun DailyStyleInspirationCard(
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "NO. ${combination.id}",
+                        text = stringResource(R.string.palette_no_badge, formattedComboId),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -173,7 +188,7 @@ fun DailyStyleInspirationCard(
 
             // Palette Title
             Text(
-                text = combination.name,
+                text = localizedComboName,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -209,7 +224,7 @@ fun DailyStyleInspirationCard(
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             Text(
-                                text = hex.uppercase(),
+                                text = AppLocaleManager.ltrIsolate(hex.uppercase()),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
@@ -222,7 +237,11 @@ fun DailyStyleInspirationCard(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
-                            text = traditional.wadaName,
+                            text = if (traditional.japaneseKanji.isNotBlank()) {
+                                "${traditional.wadaName} • ${traditional.japaneseKanji}"
+                            } else {
+                                traditional.wadaName
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -257,7 +276,7 @@ fun DailyStyleInspirationCard(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "STYLING TIP",
+                        text = stringResource(R.string.daily_styling_tip),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -274,6 +293,7 @@ fun DailyStyleInspirationCard(
 
             // Opt-In Weather Clothing Matches Section
             WeatherOutfitSuggestionSection(
+                selectedLanguage = selectedLanguage,
                 weatherEnabled = weatherEnabled,
                 weatherState = weatherState,
                 weatherMatches = weatherMatches,
@@ -303,7 +323,7 @@ fun DailyStyleInspirationCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Applied to Outfit",
+                        text = stringResource(R.string.daily_applied_btn),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -324,7 +344,7 @@ fun DailyStyleInspirationCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Apply Palette",
+                        text = stringResource(R.string.daily_apply_btn),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -336,6 +356,7 @@ fun DailyStyleInspirationCard(
 
 @Composable
 private fun WeatherOutfitSuggestionSection(
+    selectedLanguage: SupportedLanguage,
     weatherEnabled: Boolean,
     weatherState: WeatherState,
     weatherMatches: List<WeatherGarmentMatch>,
@@ -345,6 +366,10 @@ private fun WeatherOutfitSuggestionSection(
     onDisableWeather: () -> Unit,
     onSelectMatchedGarment: (ClothingItem) -> Unit
 ) {
+    val context = LocalContext.current
+    val offBtnText = stringResource(R.string.weather_off_btn)
+    val offBtnCd = stringResource(R.string.cd_weather_off)
+
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
@@ -370,13 +395,13 @@ private fun WeatherOutfitSuggestionSection(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "WEATHER-FIT MATCHES",
+                            text = stringResource(R.string.weather_section_title),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary
                         )
                         Text(
-                            text = "Optionally use your coarse location to suggest closet picks for today's temperature & weather.",
+                            text = stringResource(R.string.weather_opt_in_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -393,7 +418,7 @@ private fun WeatherOutfitSuggestionSection(
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Use Weather", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.weather_use_btn), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -407,18 +432,18 @@ private fun WeatherOutfitSuggestionSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Allow coarse location permission to fetch local weather matches.",
+                        text = stringResource(R.string.weather_perm_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     CompactWeatherPillButton(
                         onClick = onDisableWeather,
-                        contentDescription = "Turn off weather",
+                        contentDescription = offBtnCd,
                         modifier = Modifier.testTag("daily_weather_disable_button")
                     ) {
                         Text(
-                            text = "Off",
+                            text = offBtnText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -432,7 +457,7 @@ private fun WeatherOutfitSuggestionSection(
                             .height(32.dp)
                             .testTag("daily_weather_enable_button")
                     ) {
-                        Text("Allow", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.weather_allow_btn), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -455,18 +480,18 @@ private fun WeatherOutfitSuggestionSection(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Checking local temperature & conditions...",
+                            text = stringResource(R.string.weather_loading),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     CompactWeatherPillButton(
                         onClick = onDisableWeather,
-                        contentDescription = "Turn off weather",
+                        contentDescription = offBtnCd,
                         modifier = Modifier.testTag("daily_weather_disable_button")
                     ) {
                         Text(
-                            text = "Off",
+                            text = offBtnText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -476,6 +501,13 @@ private fun WeatherOutfitSuggestionSection(
             }
 
             weatherState is WeatherState.Error -> {
+                val localizedError = when {
+                    weatherState.errorRes != null && weatherState.errorArg != null ->
+                        stringResource(weatherState.errorRes, weatherState.errorArg)
+                    weatherState.errorRes != null ->
+                        stringResource(weatherState.errorRes)
+                    else -> weatherState.message
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -484,18 +516,18 @@ private fun WeatherOutfitSuggestionSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = weatherState.message,
+                        text = localizedError,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     CompactWeatherPillButton(
                         onClick = onDisableWeather,
-                        contentDescription = "Turn off weather",
+                        contentDescription = offBtnCd,
                         modifier = Modifier.testTag("daily_weather_disable_button")
                     ) {
                         Text(
-                            text = "Off",
+                            text = offBtnText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -503,7 +535,7 @@ private fun WeatherOutfitSuggestionSection(
                     }
                     CompactWeatherPillButton(
                         onClick = onRefreshWeather,
-                        contentDescription = "Retry weather",
+                        contentDescription = stringResource(R.string.cd_weather_retry),
                         modifier = Modifier.testTag("daily_weather_retry_button")
                     ) {
                         Icon(
@@ -514,7 +546,7 @@ private fun WeatherOutfitSuggestionSection(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Retry",
+                            text = stringResource(R.string.weather_retry_btn),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -525,6 +557,12 @@ private fun WeatherOutfitSuggestionSection(
 
             weatherState is WeatherState.Ready -> {
                 val info = weatherState.info
+                val conditionLabel = stringResource(info.condition.labelRes)
+                val cachedSuffix = if (info.isFromCache) stringResource(R.string.weather_cached_suffix) else ""
+                val localizedAdvice = remember(info, selectedLanguage, context, weatherAdvice) {
+                    WeatherOutfitAdvisor.buildAdvice(info, context, selectedLanguage)
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -549,13 +587,12 @@ private fun WeatherOutfitSuggestionSection(
                             ) {
                                 Icon(
                                     imageVector = weatherConditionIcon(info.condition),
-                                    contentDescription = info.condition.label,
+                                    contentDescription = conditionLabel,
                                     tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.size(14.dp)
                                 )
-                                val cachedSuffix = if (info.isFromCache) " • Cached" else ""
                                 Text(
-                                    text = "${info.formattedTemperature} • ${info.condition.label}$cachedSuffix",
+                                    text = "${info.formattedTemperature(selectedLanguage)} • $conditionLabel$cachedSuffix",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -570,7 +607,7 @@ private fun WeatherOutfitSuggestionSection(
                         ) {
                             CompactWeatherPillButton(
                                 onClick = onRefreshWeather,
-                                contentDescription = "Refresh weather",
+                                contentDescription = stringResource(R.string.cd_weather_refresh),
                                 modifier = Modifier.testTag("daily_weather_refresh_button")
                             ) {
                                 Icon(
@@ -582,11 +619,11 @@ private fun WeatherOutfitSuggestionSection(
                             }
                             CompactWeatherPillButton(
                                 onClick = onDisableWeather,
-                                contentDescription = "Turn off weather",
+                                contentDescription = offBtnCd,
                                 modifier = Modifier.testTag("daily_weather_disable_button")
                             ) {
                                 Text(
-                                    text = "Off",
+                                    text = offBtnText,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -596,13 +633,11 @@ private fun WeatherOutfitSuggestionSection(
                     }
 
                     // Weather Styling Advice
-                    weatherAdvice?.let { advice ->
-                        Text(
-                            text = advice,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                    Text(
+                        text = localizedAdvice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
 
                     // Suggested Closet Garments Matching Today's Weather & Palette
                     if (weatherMatches.isNotEmpty()) {
@@ -614,6 +649,13 @@ private fun WeatherOutfitSuggestionSection(
                         ) {
                             items(weatherMatches, key = { it.item.id }) { match ->
                                 val itemColor = ColorUtils.parseSafeColor(match.item.hexColor)
+                                val localizedCat = remember(match.item.category, selectedLanguage, context) {
+                                    WadaColorLocalizer.localizedCategory(context, match.item.category)
+                                }
+                                val localizedReason = remember(match.item, info, selectedLanguage, context) {
+                                    WeatherOutfitAdvisor.buildMatchReason(match.item, info, context, selectedLanguage)
+                                }
+
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -643,13 +685,13 @@ private fun WeatherOutfitSuggestionSection(
                                         )
                                         Column {
                                             Text(
-                                                text = match.item.category,
+                                                text = localizedCat,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = match.reason,
+                                                text = localizedReason,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )

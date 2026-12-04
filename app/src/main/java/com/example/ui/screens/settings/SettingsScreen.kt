@@ -1,19 +1,20 @@
 package com.example.ui.screens.settings
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,26 +22,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.screens.dialogs.CategoriesDialog
 import com.example.ui.theme.WadaShapes
 import com.example.ui.theme.buildWadaText
+import com.example.util.AppLocaleManager
+import com.example.util.WadaColorLocalizer
 import com.example.viewmodel.WardrobeViewModel
 
 /**
- * SettingsScreen provides configuration for themes, Sanzo Wada historical context,
- * category customization, and sample wardrobe initialization.
+ * SettingsScreen provides configuration for language, themes, Sanzo Wada historical context,
+ * category customization, and launch prompt behavior.
  */
 @Composable
 fun SettingsScreen(
     viewModel: WardrobeViewModel,
+    onOpenLanguageSelector: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val themeSetting by viewModel.themeSetting.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val showStartupAskPrompt by viewModel.showStartupAskPrompt.collectAsState()
+    val selectedLanguage by viewModel.selectedLanguage.collectAsState()
 
     var showCategoriesDialog by remember { mutableStateOf(false) }
 
@@ -54,21 +63,101 @@ fun SettingsScreen(
     ) {
         // Title Header
         Text(
-            text = buildWadaText("Settings & History"),
+            text = buildWadaText(stringResource(R.string.settings_title)),
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            text = "Personalize aesthetic preferences and explore Sanzo Wada's heritage",
+            text = stringResource(R.string.settings_subtitle),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        // 0. Language & Region Section
+        Text(
+            text = stringResource(R.string.settings_section_language),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clickable(onClick = onOpenLanguageSelector)
+                .testTag("settings_language_card"),
+            shape = WadaShapes.OutfitPieceShape,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Language,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_language_label),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_language_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = selectedLanguage.flagEmoji,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = "${selectedLanguage.nativeName} • ${stringResource(selectedLanguage.localizedNameRes)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
         // 1. Theme Configuration Section
         Text(
-            text = "APPEARANCE & THEME",
+            text = stringResource(R.string.settings_section_appearance),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
@@ -84,7 +173,7 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "DISPLAY MODE",
+                    text = stringResource(R.string.settings_display_mode),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -102,7 +191,11 @@ fun SettingsScreen(
                         icon = { Icon(Icons.Filled.SettingsBrightness, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("theme_system_btn")
                     ) {
-                        Text("System")
+                        Text(
+                            text = stringResource(R.string.settings_theme_system),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     SegmentedButton(
                         selected = themeSetting == "LIGHT",
@@ -111,7 +204,11 @@ fun SettingsScreen(
                         icon = { Icon(Icons.Filled.LightMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("theme_light_btn")
                     ) {
-                        Text("Light")
+                        Text(
+                            text = stringResource(R.string.settings_theme_light),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     SegmentedButton(
                         selected = themeSetting == "DARK",
@@ -120,14 +217,18 @@ fun SettingsScreen(
                         icon = { Icon(Icons.Filled.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("theme_dark_btn")
                     ) {
-                        Text("Dark")
+                        Text(
+                            text = stringResource(R.string.settings_theme_dark),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "COLOR ENGINE",
+                    text = stringResource(R.string.settings_color_engine),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -147,7 +248,11 @@ fun SettingsScreen(
                         icon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("theme_monet_btn")
                     ) {
-                        Text("Monet")
+                        Text(
+                            text = stringResource(R.string.settings_engine_monet),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     SegmentedButton(
                         selected = monetMode == "STANDARD",
@@ -156,16 +261,22 @@ fun SettingsScreen(
                         icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         modifier = Modifier.testTag("theme_standard_btn")
                     ) {
-                        Text("Standard")
+                        Text(
+                            text = stringResource(R.string.settings_engine_standard),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = if (monetMode == "MONET")
-                        "Monet adapts dynamic Android system tones harmonized with Sanzo Wada palettes."
-                        else "Standard applies the authentic 1930s Sanzo Wada Washi & Sumi editorial palette.",
+                    text = if (monetMode == "MONET") {
+                        stringResource(R.string.settings_engine_monet_desc)
+                    } else {
+                        stringResource(R.string.settings_engine_standard_desc)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -176,13 +287,17 @@ fun SettingsScreen(
 
         // 2. Category Management & Launch Experience
         Text(
-            text = "WARDROBE ORGANIZATION",
+            text = stringResource(R.string.settings_section_wardrobe),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        val localizedCategoriesText = remember(categories, selectedLanguage, context) {
+            categories.joinToString(", ") { WadaColorLocalizer.localizedCategory(context, it) }
+        }
 
         Card(
             modifier = Modifier
@@ -209,12 +324,16 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Apparel Categories",
+                            text = stringResource(R.string.settings_categories_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${categories.size} categories: ${categories.joinToString(", ")}",
+                            text = stringResource(
+                                R.string.settings_categories_summary,
+                                AppLocaleManager.formatInteger(categories.size, selectedLanguage),
+                                localizedCategoriesText
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -253,12 +372,12 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Startup Ask Window",
+                            text = stringResource(R.string.settings_startup_ask_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Ask on launch whether to browse recreatable Palettes or open your Closet",
+                            text = stringResource(R.string.settings_startup_ask_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -276,7 +395,7 @@ fun SettingsScreen(
 
         // 3. Sanzo Wada Literature & Philosophy
         Text(
-            text = "ABOUT SANZO WADA (1883–1967)",
+            text = stringResource(R.string.settings_section_about_wada),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
@@ -300,7 +419,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "A Dictionary of Color Combinations",
+                        text = stringResource(R.string.settings_wada_book_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -309,7 +428,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Sanzo Wada (和田三造) was a pioneer of Japanese color research, a renowned Western-style painter, and an Academy Award winner for Best Costume Design (Gate of Hell, 1954). In the early 1930s, he published Haishoku Sōkan (配配色総鑑), establishing 348 color combinations that merged traditional Japanese aesthetic sensibilities with modern avant-garde Western palettes.\n\nWada brings this seminal work to your personal wardrobe, using CIELAB Delta-E color science to orchestrate balanced, expressive outfits.",
+                    text = stringResource(R.string.settings_wada_bio),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = MaterialTheme.typography.bodySmall.lineHeight
@@ -332,7 +451,7 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             ) {
                 Text(
-                    text = "v1.7.0",
+                    text = AppLocaleManager.ltrIsolate("v1.7.0"),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -341,7 +460,7 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Wada • Haishoku Sōkan Wardrobe Matcher",
+                text = stringResource(R.string.settings_footer_subtitle),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline
             )
@@ -352,7 +471,8 @@ fun SettingsScreen(
         CategoriesDialog(
             categories = categories,
             onDismiss = { showCategoriesDialog = false },
-            onUpdateCategories = { viewModel.updateCategories(it) }
+            onUpdateCategories = { viewModel.updateCategories(it) },
+            selectedLanguage = selectedLanguage
         )
     }
 }

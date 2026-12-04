@@ -1,7 +1,9 @@
 package com.example.util
 
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.example.R
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -93,12 +95,15 @@ object ColorUtils {
         val badgeColor: Color
     )
 
-    fun assessOutfitHarmony(distances: List<Double>): HarmonyAssessment {
+    fun assessOutfitHarmony(
+        distances: List<Double>,
+        context: Context? = null
+    ): HarmonyAssessment {
         if (distances.isEmpty()) {
             return HarmonyAssessment(
                 scorePercent = 88,
-                grade = "Curated",
-                description = "Sanzo Wada Color Foundation",
+                grade = context?.getString(R.string.harmony_grade_curated) ?: "Curated",
+                description = context?.getString(R.string.harmony_desc_curated) ?: "Sanzo Wada Color Foundation",
                 badgeColor = Color(0xFF627254)
             )
         }
@@ -116,26 +121,30 @@ object ColorUtils {
         return when {
             score >= 90 -> HarmonyAssessment(
                 scorePercent = score,
-                grade = "Master Harmony",
-                description = "Exceptional fidelity to Wada's 1930s dictionary pairing",
+                grade = context?.getString(R.string.harmony_grade_master) ?: "Master Harmony",
+                description = context?.getString(R.string.harmony_desc_master)
+                    ?: "Exceptional fidelity to Wada's 1930s dictionary pairing",
                 badgeColor = Color(0xFF2E6F40)
             )
             score >= 78 -> HarmonyAssessment(
                 scorePercent = score,
-                grade = "Harmonious",
-                description = "Natural tonal balance across your wardrobe pieces",
+                grade = context?.getString(R.string.harmony_grade_harmonious) ?: "Harmonious",
+                description = context?.getString(R.string.harmony_desc_harmonious)
+                    ?: "Natural tonal balance across your wardrobe pieces",
                 badgeColor = Color(0xFF3B6E8C)
             )
             score >= 65 -> HarmonyAssessment(
                 scorePercent = score,
-                grade = "Balanced Contrast",
-                description = "Dynamic complementary pairing with strong visual character",
+                grade = context?.getString(R.string.harmony_grade_balanced) ?: "Balanced Contrast",
+                description = context?.getString(R.string.harmony_desc_balanced)
+                    ?: "Dynamic complementary pairing with strong visual character",
                 badgeColor = Color(0xFFD49B35)
             )
             else -> HarmonyAssessment(
                 scorePercent = score,
-                grade = "Eclectic Accent",
-                description = "Expressive high-contrast combination with distinctive accents",
+                grade = context?.getString(R.string.harmony_grade_eclectic) ?: "Eclectic Accent",
+                description = context?.getString(R.string.harmony_desc_eclectic)
+                    ?: "Expressive high-contrast combination with distinctive accents",
                 badgeColor = Color(0xFFD94E34)
             )
         }

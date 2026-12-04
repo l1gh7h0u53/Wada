@@ -19,10 +19,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.R
 import com.example.ui.theme.WadaShapes
+import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.WadaColorLocalizer
 
 /**
  * Curated preset swatches from Sanzo Wada's foundational palette.
@@ -55,6 +59,7 @@ fun AddGarmentDialog(
     onDismiss: () -> Unit,
     onConfirm: (category: String, hexColor: String) -> Unit
 ) {
+    val context = LocalContext.current
     var selectedCategory by remember { mutableStateOf(categories.firstOrNull() ?: "Tops") }
     var selectedHex by remember { mutableStateOf(WadaPresetColors.first().first) }
     var customHexInput by remember { mutableStateOf("") }
@@ -80,7 +85,7 @@ fun AddGarmentDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Add to Wardrobe",
+                        text = stringResource(R.string.add_garment_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -90,7 +95,7 @@ fun AddGarmentDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.cd_dismiss),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -100,7 +105,7 @@ fun AddGarmentDialog(
 
                 // Section 1: Apparel Category Selection
                 Text(
-                    text = "CATEGORY",
+                    text = stringResource(R.string.add_garment_category_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -113,7 +118,7 @@ fun AddGarmentDialog(
                         FilterChip(
                             selected = isSelected,
                             onClick = { selectedCategory = category },
-                            label = { Text(category) },
+                            label = { Text(WadaColorLocalizer.localizedCategory(context, category)) },
                             shape = WadaShapes.FilterPill,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -128,7 +133,7 @@ fun AddGarmentDialog(
 
                 // Section 2: Color Preview & Wada Pigments
                 Text(
-                    text = "SANZO WADA PIGMENT",
+                    text = stringResource(R.string.add_garment_pigment_label),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -146,7 +151,7 @@ fun AddGarmentDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = selectedHex.uppercase(),
+                        text = AppLocaleManager.ltrIsolate(selectedHex.uppercase()),
                         style = MaterialTheme.typography.labelLarge,
                         color = ColorUtils.getContrastingTextColor(activeColor)
                     )
@@ -209,7 +214,7 @@ fun AddGarmentDialog(
                             isCustomInputError = false
                         }
                     },
-                    label = { Text("Custom Hex (e.g., #2A5A4A)") },
+                    label = { Text(stringResource(R.string.add_garment_custom_hex_label)) },
                     singleLine = true,
                     isError = isCustomInputError,
                     shape = WadaShapes.SwatchSquircle,
@@ -227,7 +232,7 @@ fun AddGarmentDialog(
                         onClick = onDismiss,
                         shape = CircleShape
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.action_cancel))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -238,7 +243,7 @@ fun AddGarmentDialog(
                         shape = CircleShape,
                         modifier = Modifier.testTag("confirm_add_garment_button")
                     ) {
-                        Text("Save Garment")
+                        Text(stringResource(R.string.add_garment_save_btn))
                     }
                 }
             }
