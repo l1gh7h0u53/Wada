@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -19,6 +21,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,12 +38,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,26 +55,50 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
+import com.example.ui.components.AdaptiveTwoPaneLayout
+import com.example.ui.components.DaltonizerSwatchPatternOverlay
+import com.example.ui.components.computePaletteBarSegments
 import com.example.ui.theme.WadaShapes
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.PaletteExportHelper
 import com.example.util.PaletteSortMode
 import com.example.util.SupportedLanguage
+import com.example.util.SystemAccessibilityBridge
 import com.example.util.TraditionalWadaColor
 import com.example.util.WadaColorLocalizer
 import com.example.util.WadaColorRegistry
@@ -83,7 +112,8 @@ private data class PaletteRowUiModel(
     val combination: WadaCombination,
     val parsedColors: List<Color>,
     val subtitle: String,
-    val partBadgeText: String
+    val partBadgeText: String,
+    val a11ySummary: String
 )
 
 private val LIST_CARD_SHAPE = RoundedCornerShape(24.dp)
@@ -109,14 +139,20 @@ fun HiddenSimplePaletteScreen(
     onBack: (() -> Unit)? = null,
     startInListView: Boolean = true,
     selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
+    favoritePaletteIds: Set<Int> = emptySet(),
+    onToggleFavoritePalette: (WadaCombination) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val accessibility = LocalAccessibilityCapabilities.current
+    val adaptive = LocalAdaptiveLayoutSpec.current
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
 
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember(startInListView) { mutableStateOf(PaletteSortMode.NUMERIC) }
+    var showFavoritesOnly by remember(startInListView) { mutableStateOf(false) }
     var selectedDetailId by remember(startInListView) {
         mutableStateOf(if (startInListView) null else combinations.firstOrNull()?.id)
     }
@@ -124,6 +160,30 @@ fun HiddenSimplePaletteScreen(
         mutableStateOf<Int?>(null)
     }
     var pendingDetailId by remember { mutableStateOf<Int?>(null) }
+
+    val handleToggleFavorite: (WadaCombination) -> Unit = { combo ->
+        val willFavorite = combo.id !in favoritePaletteIds
+        onToggleFavoritePalette(combo)
+        val formattedId = AppLocaleManager.ltrIsolate(
+            AppLocaleManager.formatInteger(combo.id, selectedLanguage)
+        )
+        val plainId = AppLocaleManager.formatInteger(combo.id, selectedLanguage)
+        Toast.makeText(
+            context,
+            context.getString(
+                if (willFavorite) R.string.toast_palette_bookmarked else R.string.toast_palette_unbookmarked,
+                formattedId
+            ),
+            Toast.LENGTH_SHORT
+        ).show()
+        SystemAccessibilityBridge.announce(
+            view,
+            context.getString(
+                if (willFavorite) R.string.a11y_announce_palette_bookmarked else R.string.a11y_announce_palette_unbookmarked,
+                plainId
+            )
+        )
+    }
 
     LaunchedEffect(combinations, startInListView) {
         if (!startInListView && selectedDetailId == null && combinations.isNotEmpty()) {
@@ -148,7 +208,13 @@ fun HiddenSimplePaletteScreen(
     }
 
     // Precompute all palette row models once using O(1) hex lookup + cached fallback
-    val rowModelsById = remember(combinations, wadaColors, selectedLanguage, context) {
+    val rowModelsById = remember(
+        combinations,
+        wadaColors,
+        selectedLanguage,
+        context,
+        accessibility.isColorCorrectionEnabled
+    ) {
         val directLookup = WadaColorRegistry.buildTraditionalColorLookup(wadaColors, selectedLanguage, context)
         val fallbackCache = HashMap<String, TraditionalWadaColor>(64)
         val parsedColorCache = HashMap<String, Color>(256)
@@ -157,24 +223,48 @@ fun HiddenSimplePaletteScreen(
             val parsedColors = combo.colors.map { hex ->
                 parsedColorCache.getOrPut(hex) { ColorUtils.parseSafeColor(hex) }
             }
+            val resolvedTraditional = combo.colors.map { hex ->
+                val upper = hex.trim().uppercase()
+                directLookup[upper] ?: fallbackCache.getOrPut(upper) {
+                    WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, selectedLanguage, context)
+                }
+            }
             val subtitle = if (selectedLanguage == SupportedLanguage.EN && combo.name.isNotBlank()) {
                 combo.name
             } else {
-                combo.colors.joinToString(" • ") { hex ->
-                    val upper = hex.trim().uppercase()
-                    directLookup[upper]?.wadaName ?: fallbackCache.getOrPut(upper) {
-                        WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, selectedLanguage, context)
-                    }.wadaName
-                }
+                AppLocaleManager.formatBidiSeparated(
+                    resolvedTraditional.map { it.wadaName },
+                    selectedLanguage
+                )
             }
+            val formattedId = AppLocaleManager.formatInteger(combo.id, selectedLanguage)
+            val formattedPart = AppLocaleManager.formatInteger(combo.part, selectedLanguage)
+            val swatchSpeech = combo.colors.mapIndexed { idx, hex ->
+                AccessibilityDescriptionBuilder.describeSwatch(
+                    context = context,
+                    hex = hex,
+                    traditional = resolvedTraditional[idx],
+                    language = selectedLanguage,
+                    includeFamily = accessibility.isColorCorrectionEnabled
+                )
+            }.joinToString(", ")
+            val contrastDesc = AccessibilityDescriptionBuilder.describeContrastPair(context, combo.colors)
+            val a11ySummary = context.getString(
+                R.string.a11y_palette_card_desc,
+                formattedId,
+                formattedPart,
+                swatchSpeech,
+                contrastDesc
+            )
             combo.id to PaletteRowUiModel(
                 combination = combo,
                 parsedColors = parsedColors,
                 subtitle = subtitle,
                 partBadgeText = context.getString(
                     R.string.recreatable_part_badge,
-                    AppLocaleManager.formatInteger(combo.part, selectedLanguage)
-                )
+                    formattedPart
+                ),
+                a11ySummary = a11ySummary
             )
         }
     }
@@ -187,8 +277,16 @@ fun HiddenSimplePaletteScreen(
         WadaColorRegistry.sortCombinations(filteredCombinations, sortMode, sortMetricsById)
     }
 
-    val filteredRowModels = remember(sortedCombinations, rowModelsById) {
-        sortedCombinations.mapNotNull { rowModelsById[it.id] }
+    val displayedCombinations = remember(sortedCombinations, showFavoritesOnly, favoritePaletteIds) {
+        if (showFavoritesOnly) {
+            sortedCombinations.filter { it.id in favoritePaletteIds }
+        } else {
+            sortedCombinations
+        }
+    }
+
+    val filteredRowModels = remember(displayedCombinations, rowModelsById) {
+        displayedCombinations.mapNotNull { rowModelsById[it.id] }
     }
 
     // Use highest catalog ID (348) when displaying the complete Sanzo Wada collection
@@ -197,8 +295,8 @@ fun HiddenSimplePaletteScreen(
         if (combinations.size >= 346) maxOf(combinations.size, maxId) else combinations.size
     }
 
-    // Keep list scroll at top when search query or sort order changes
-    LaunchedEffect(searchQuery, sortMode) {
+    // Keep list scroll at top when search query, favorites filter, or sort order changes
+    LaunchedEffect(searchQuery, sortMode, showFavoritesOnly) {
         if (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0) {
             listState.scrollToItem(0)
         }
@@ -211,10 +309,9 @@ fun HiddenSimplePaletteScreen(
         }
     }
 
-    // Back gesture from detail view returns smoothly to the All Palettes list when started in list view;
-    // back gesture from the list view (or Easter Egg) calls onBack / onExit.
+    // Back gesture returns to list on compact detail view; on two-pane or list/Easter Egg returns to caller
     BackHandler {
-        if (startInListView && activeDetailCombo != null) {
+        if (startInListView && !adaptive.isTwoPaneEnabled && activeDetailCombo != null) {
             activeTransitionId = activeDetailCombo.id
             selectedDetailId = null
         } else {
@@ -234,121 +331,342 @@ fun HiddenSimplePaletteScreen(
         }
     }
 
+    val savedFavoriteCountInCatalog = remember(combinations, favoritePaletteIds) {
+        combinations.count { it.id in favoritePaletteIds }
+    }
+
     Surface(
         modifier = modifier
             .fillMaxSize()
             .testTag("hidden_simple_palette_screen"),
         color = MaterialTheme.colorScheme.background
     ) {
-        SharedTransitionLayout(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-        ) {
-            transition.AnimatedContent(
-                transitionSpec = {
-                    (fadeIn(animationSpec = tween(240)) +
-                        scaleIn(
-                            initialScale = 0.96f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        )) togetherWith fadeOut(animationSpec = tween(160))
-                },
-                contentKey = { it?.id ?: -1 }
-            ) { detailCombo ->
-                if (detailCombo == null) {
-                    AllPalettesListView(
-                        totalPaletteCount = displayCatalogTotal,
-                        filteredRows = filteredRowModels,
-                        selectedPaletteId = selectedCombination?.id,
-                        activeTransitionId = activeTransitionId,
-                        searchQuery = searchQuery,
-                        sortMode = sortMode,
-                        selectedLanguage = selectedLanguage,
-                        isLimitExceeded = isLimitExceeded,
-                        listState = listState,
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                        animatedVisibilityScope = this@AnimatedContent,
-                        onSearchQueryChange = { rawInput ->
-                            searchQuery = WadaColorRegistry.sanitizePaletteSearchInput(rawInput)
-                        },
-                        onSortModeChange = { newMode -> sortMode = newMode },
-                        onClearSearch = { searchQuery = "" },
-                        onJumpTo348 = {
-                            searchQuery = "348"
-                            focusManager.clearFocus()
-                        },
-                        onOpenDetail = { combo ->
-                            focusManager.clearFocus()
-                            activeTransitionId = combo.id
-                            pendingDetailId = combo.id
-                        },
-                        onExit = onExit
-                    )
-                } else {
-                    val navigationList = if (sortedCombinations.any { it.id == detailCombo.id }) {
-                        sortedCombinations
-                    } else {
-                        combinations
-                    }
-                    val currentIndex = navigationList.indexOfFirst { it.id == detailCombo.id }
-                        .coerceAtLeast(0)
+        if (startInListView && adaptive.isTwoPaneEnabled) {
+            val splitDetailCombo = remember(activeDetailCombo, displayedCombinations, sortedCombinations) {
+                activeDetailCombo
+                    ?: displayedCombinations.firstOrNull()
+                    ?: sortedCombinations.firstOrNull()
+            }
+            val navigationList = remember(displayedCombinations, sortedCombinations, combinations, splitDetailCombo) {
+                when {
+                    splitDetailCombo == null -> displayedCombinations
+                    displayedCombinations.any { it.id == splitDetailCombo.id } -> displayedCombinations
+                    sortedCombinations.any { it.id == splitDetailCombo.id } -> sortedCombinations
+                    else -> combinations
+                }
+            }
+            val splitCurrentIndex = remember(navigationList, splitDetailCombo) {
+                if (splitDetailCombo == null) 0
+                else navigationList.indexOfFirst { it.id == splitDetailCombo.id }.coerceAtLeast(0)
+            }
+            val isUnfilteredFullCatalog = navigationList.size == combinations.size && combinations.size >= 346
+            val showCatalogIdInCounter = isUnfilteredFullCatalog && sortMode == PaletteSortMode.NUMERIC
 
-                    val isUnfilteredFullCatalog = navigationList.size == combinations.size && combinations.size >= 346
-                    val showCatalogIdInCounter = isUnfilteredFullCatalog && sortMode == PaletteSortMode.NUMERIC
-                    PaletteDetailView(
-                        combination = detailCombo,
-                        parsedColors = rowModelsById[detailCombo.id]?.parsedColors
-                            ?: detailCombo.colors.map { ColorUtils.parseSafeColor(it) },
-                        currentIndex = currentIndex,
-                        totalCount = if (isUnfilteredFullCatalog) displayCatalogTotal else navigationList.size.coerceAtLeast(1),
-                        usePaletteIdInCounter = showCatalogIdInCounter,
-                        wadaColors = wadaColors,
-                        selectedLanguage = selectedLanguage,
-                        isSelected = selectedCombination?.id == detailCombo.id,
-                        showBackToList = startInListView,
-                        enableSharedTransition = activeTransitionId == detailCombo.id,
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                        animatedVisibilityScope = this@AnimatedContent,
-                        onBackToList = {
-                            activeTransitionId = detailCombo.id
-                            selectedDetailId = null
-                        },
-                        onExit = onExit,
-                        onPrev = {
-                            if (currentIndex > 0) {
-                                val prevId = navigationList[currentIndex - 1].id
-                                activeTransitionId = prevId
-                                selectedDetailId = prevId
-                            }
-                        },
-                        onNext = {
-                            if (currentIndex < navigationList.lastIndex) {
-                                val nextId = navigationList[currentIndex + 1].id
-                                activeTransitionId = nextId
-                                selectedDetailId = nextId
-                            }
-                        },
-                        onApply = { onSelectPalette(detailCombo) },
-                        onExportPng = {
-                            PaletteExportHelper.exportAndSharePalette(
-                                context,
-                                detailCombo,
-                                wadaColors,
-                                selectedLanguage
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+            ) {
+                AdaptiveTwoPaneLayout(
+                    startPaneWeight = 0.44f,
+                    allowTabletopSplit = false,
+                    startPane = {
+                        AllPalettesListView(
+                            totalPaletteCount = displayCatalogTotal,
+                            filteredRows = filteredRowModels,
+                            selectedPaletteId = splitDetailCombo?.id ?: selectedCombination?.id,
+                            favoritePaletteIds = favoritePaletteIds,
+                            favoriteCount = savedFavoriteCountInCatalog,
+                            showFavoritesOnly = showFavoritesOnly,
+                            activeTransitionId = null,
+                            searchQuery = searchQuery,
+                            sortMode = sortMode,
+                            selectedLanguage = selectedLanguage,
+                            isLimitExceeded = isLimitExceeded,
+                            listState = listState,
+                            sharedTransitionScope = null,
+                            animatedVisibilityScope = null,
+                            onSearchQueryChange = { rawInput ->
+                                searchQuery = WadaColorRegistry.sanitizePaletteSearchInput(rawInput)
+                            },
+                            onSortModeChange = { newMode -> sortMode = newMode },
+                            onToggleFavoritesOnly = {
+                                val nextState = !showFavoritesOnly
+                                showFavoritesOnly = nextState
+                                if (nextState) {
+                                    SystemAccessibilityBridge.announce(
+                                        view,
+                                        context.getString(
+                                            R.string.a11y_announce_favorites_filter,
+                                            AppLocaleManager.formatInteger(savedFavoriteCountInCatalog, selectedLanguage)
+                                        )
+                                    )
+                                }
+                            },
+                            onShowAllPalettes = {
+                                showFavoritesOnly = false
+                                searchQuery = ""
+                            },
+                            onToggleFavoritePalette = handleToggleFavorite,
+                            onClearSearch = { searchQuery = "" },
+                            onJumpTo348 = {
+                                showFavoritesOnly = false
+                                searchQuery = "348"
+                                focusManager.clearFocus()
+                            },
+                            onOpenDetail = { combo ->
+                                focusManager.clearFocus()
+                                selectedDetailId = combo.id
+                            },
+                            onExit = onExit
+                        )
+                    },
+                    endPane = {
+                        if (splitDetailCombo != null) {
+                            PaletteDetailView(
+                                combination = splitDetailCombo,
+                                parsedColors = rowModelsById[splitDetailCombo.id]?.parsedColors
+                                    ?: splitDetailCombo.colors.map { ColorUtils.parseSafeColor(it) },
+                                currentIndex = splitCurrentIndex,
+                                totalCount = if (isUnfilteredFullCatalog) displayCatalogTotal else navigationList.size.coerceAtLeast(1),
+                                usePaletteIdInCounter = showCatalogIdInCounter,
+                                wadaColors = wadaColors,
+                                selectedLanguage = selectedLanguage,
+                                isSelected = selectedCombination?.id == splitDetailCombo.id,
+                                isFavorite = splitDetailCombo.id in favoritePaletteIds,
+                                showBackToList = false,
+                                enableSharedTransition = false,
+                                allowInternalTwoPane = false,
+                                sharedTransitionScope = null,
+                                animatedVisibilityScope = null,
+                                onBackToList = { selectedDetailId = null },
+                                onExit = onExit,
+                                onPrev = {
+                                    if (splitCurrentIndex > 0) {
+                                        selectedDetailId = navigationList[splitCurrentIndex - 1].id
+                                    }
+                                },
+                                onNext = {
+                                    if (splitCurrentIndex < navigationList.lastIndex) {
+                                        selectedDetailId = navigationList[splitCurrentIndex + 1].id
+                                    }
+                                },
+                                onApply = {
+                                    onSelectPalette(splitDetailCombo)
+                                    SystemAccessibilityBridge.announce(
+                                        view,
+                                        context.getString(
+                                            R.string.a11y_announce_palette_applied,
+                                            AppLocaleManager.formatInteger(splitDetailCombo.id, selectedLanguage)
+                                        )
+                                    )
+                                },
+                                onToggleFavorite = { handleToggleFavorite(splitDetailCombo) },
+                                onExportPng = {
+                                    PaletteExportHelper.exportAndSharePalette(
+                                        context,
+                                        splitDetailCombo,
+                                        wadaColors,
+                                        selectedLanguage
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(
+                                            R.string.toast_exporting_palette,
+                                            AppLocaleManager.formatInteger(splitDetailCombo.id, selectedLanguage)
+                                        ),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             )
-                            Toast.makeText(
-                                context,
-                                context.getString(
-                                    R.string.toast_exporting_palette,
-                                    AppLocaleManager.formatInteger(detailCombo.id, selectedLanguage)
-                                ),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(28.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.widthIn(max = 380.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Palette,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(36.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = stringResource(R.string.all_palettes_empty_title),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    )
+                    },
+                    singlePaneContent = {}
+                )
+            }
+        } else {
+            SharedTransitionLayout(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+            ) {
+                transition.AnimatedContent(
+                    transitionSpec = {
+                        if (accessibility.isReducedMotionEnabled) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            (fadeIn(animationSpec = tween(240)) +
+                                scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )) togetherWith fadeOut(animationSpec = tween(160))
+                        }
+                    },
+                    contentKey = { it?.id ?: -1 }
+                ) { detailCombo ->
+                    if (detailCombo == null) {
+                        AllPalettesListView(
+                            totalPaletteCount = displayCatalogTotal,
+                            filteredRows = filteredRowModels,
+                            selectedPaletteId = selectedCombination?.id,
+                            favoritePaletteIds = favoritePaletteIds,
+                            favoriteCount = savedFavoriteCountInCatalog,
+                            showFavoritesOnly = showFavoritesOnly,
+                            activeTransitionId = if (accessibility.isReducedMotionEnabled) null else activeTransitionId,
+                            searchQuery = searchQuery,
+                            sortMode = sortMode,
+                            selectedLanguage = selectedLanguage,
+                            isLimitExceeded = isLimitExceeded,
+                            listState = listState,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedVisibilityScope = this@AnimatedContent,
+                            onSearchQueryChange = { rawInput ->
+                                searchQuery = WadaColorRegistry.sanitizePaletteSearchInput(rawInput)
+                            },
+                            onSortModeChange = { newMode -> sortMode = newMode },
+                            onToggleFavoritesOnly = {
+                                val nextState = !showFavoritesOnly
+                                showFavoritesOnly = nextState
+                                if (nextState) {
+                                    SystemAccessibilityBridge.announce(
+                                        view,
+                                        context.getString(
+                                            R.string.a11y_announce_favorites_filter,
+                                            AppLocaleManager.formatInteger(savedFavoriteCountInCatalog, selectedLanguage)
+                                        )
+                                    )
+                                }
+                            },
+                            onShowAllPalettes = {
+                                showFavoritesOnly = false
+                                searchQuery = ""
+                            },
+                            onToggleFavoritePalette = handleToggleFavorite,
+                            onClearSearch = { searchQuery = "" },
+                            onJumpTo348 = {
+                                showFavoritesOnly = false
+                                searchQuery = "348"
+                                focusManager.clearFocus()
+                            },
+                            onOpenDetail = { combo ->
+                                focusManager.clearFocus()
+                                activeTransitionId = combo.id
+                                pendingDetailId = combo.id
+                            },
+                            onExit = onExit
+                        )
+                    } else {
+                        val navigationList = if (displayedCombinations.any { it.id == detailCombo.id }) {
+                            displayedCombinations
+                        } else if (sortedCombinations.any { it.id == detailCombo.id }) {
+                            sortedCombinations
+                        } else {
+                            combinations
+                        }
+                        val currentIndex = navigationList.indexOfFirst { it.id == detailCombo.id }
+                            .coerceAtLeast(0)
+
+                        val isUnfilteredFullCatalog = navigationList.size == combinations.size && combinations.size >= 346
+                        val showCatalogIdInCounter = isUnfilteredFullCatalog && sortMode == PaletteSortMode.NUMERIC
+                        PaletteDetailView(
+                            combination = detailCombo,
+                            parsedColors = rowModelsById[detailCombo.id]?.parsedColors
+                                ?: detailCombo.colors.map { ColorUtils.parseSafeColor(it) },
+                            currentIndex = currentIndex,
+                            totalCount = if (isUnfilteredFullCatalog) displayCatalogTotal else navigationList.size.coerceAtLeast(1),
+                            usePaletteIdInCounter = showCatalogIdInCounter,
+                            wadaColors = wadaColors,
+                            selectedLanguage = selectedLanguage,
+                            isSelected = selectedCombination?.id == detailCombo.id,
+                            isFavorite = detailCombo.id in favoritePaletteIds,
+                            showBackToList = startInListView,
+                            enableSharedTransition = (activeTransitionId == detailCombo.id) && !accessibility.isReducedMotionEnabled,
+                            allowInternalTwoPane = !startInListView,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedVisibilityScope = this@AnimatedContent,
+                            onBackToList = {
+                                activeTransitionId = detailCombo.id
+                                selectedDetailId = null
+                            },
+                            onExit = onExit,
+                            onPrev = {
+                                if (currentIndex > 0) {
+                                    val prevId = navigationList[currentIndex - 1].id
+                                    activeTransitionId = prevId
+                                    selectedDetailId = prevId
+                                }
+                            },
+                            onNext = {
+                                if (currentIndex < navigationList.lastIndex) {
+                                    val nextId = navigationList[currentIndex + 1].id
+                                    activeTransitionId = nextId
+                                    selectedDetailId = nextId
+                                }
+                            },
+                            onApply = {
+                                onSelectPalette(detailCombo)
+                                SystemAccessibilityBridge.announce(
+                                    view,
+                                    context.getString(
+                                        R.string.a11y_announce_palette_applied,
+                                        AppLocaleManager.formatInteger(detailCombo.id, selectedLanguage)
+                                    )
+                                )
+                            },
+                            onToggleFavorite = { handleToggleFavorite(detailCombo) },
+                            onExportPng = {
+                                PaletteExportHelper.exportAndSharePalette(
+                                    context,
+                                    detailCombo,
+                                    wadaColors,
+                                    selectedLanguage
+                                )
+                                Toast.makeText(
+                                    context,
+                                    context.getString(
+                                        R.string.toast_exporting_palette,
+                                        AppLocaleManager.formatInteger(detailCombo.id, selectedLanguage)
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -361,22 +679,48 @@ private fun AllPalettesListView(
     totalPaletteCount: Int,
     filteredRows: List<PaletteRowUiModel>,
     selectedPaletteId: Int?,
+    favoritePaletteIds: Set<Int>,
+    favoriteCount: Int,
+    showFavoritesOnly: Boolean,
     activeTransitionId: Int?,
     searchQuery: String,
     sortMode: PaletteSortMode,
     selectedLanguage: SupportedLanguage,
     isLimitExceeded: Boolean,
     listState: LazyListState,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     onSearchQueryChange: (String) -> Unit,
     onSortModeChange: (PaletteSortMode) -> Unit,
+    onToggleFavoritesOnly: () -> Unit,
+    onShowAllPalettes: () -> Unit,
+    onToggleFavoritePalette: (WadaCombination) -> Unit,
     onClearSearch: () -> Unit,
     onJumpTo348: () -> Unit,
     onOpenDetail: (WadaCombination) -> Unit,
     onExit: () -> Unit
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val accessibility = LocalAccessibilityCapabilities.current
     val focusManager = LocalFocusManager.current
+
+    var didEmitInitialSearchAnnouncement by remember { mutableStateOf(false) }
+    LaunchedEffect(searchQuery, sortMode, isLimitExceeded, filteredRows.size) {
+        if (!didEmitInitialSearchAnnouncement) {
+            didEmitInitialSearchAnnouncement = true
+            return@LaunchedEffect
+        }
+        val msg = when {
+            isLimitExceeded -> context.getString(R.string.a11y_announce_limit_349)
+            filteredRows.isEmpty() -> context.getString(R.string.a11y_announce_palettes_zero)
+            else -> context.getString(
+                R.string.a11y_announce_palettes_count,
+                AppLocaleManager.formatInteger(filteredRows.size, selectedLanguage)
+            )
+        }
+        SystemAccessibilityBridge.announce(view, msg)
+    }
 
     Column(
         modifier = Modifier
@@ -406,15 +750,23 @@ private fun AllPalettesListView(
                 )
             }
 
+            val counterBorder = ColorUtils.ensureHighContrastBorderColor(
+                MaterialTheme.colorScheme.surfaceContainerHighest,
+                MaterialTheme.colorScheme.outlineVariant,
+                accessibility.isHighContrastActive,
+                defaultAlpha = 0.5f
+            )
             Surface(
                 shape = WadaShapes.FilterPill,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier.testTag("hidden_palette_counter")
+                border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, counterBorder),
+                modifier = Modifier
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag("hidden_palette_counter")
             ) {
                 val counterLabel = when {
                     isLimitExceeded || filteredRows.isEmpty() -> stringResource(R.string.all_palettes_zero_matches)
-                    searchQuery.isNotBlank() -> stringResource(
+                    searchQuery.isNotBlank() || showFavoritesOnly -> stringResource(
                         R.string.all_palettes_matches_count,
                         AppLocaleManager.formatInteger(filteredRows.size, selectedLanguage)
                     )
@@ -438,7 +790,7 @@ private fun AllPalettesListView(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier.size(48.dp)
             ) {
-                val badgeCount = if (searchQuery.isBlank() && !isLimitExceeded) {
+                val badgeCount = if (searchQuery.isBlank() && !showFavoritesOnly && !isLimitExceeded) {
                     totalPaletteCount
                 } else {
                     filteredRows.size
@@ -492,6 +844,7 @@ private fun AllPalettesListView(
                     }
                 }
             },
+            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
@@ -510,7 +863,7 @@ private fun AllPalettesListView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Expressive Sort Pills: Default (# ID), Most Frequent Colors, or Color Hue
+        // Expressive Sort & Favorites Filter Pills
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -520,6 +873,16 @@ private fun AllPalettesListView(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            PaletteSortPillChip(
+                label = stringResource(
+                    R.string.favorite_palettes_filter_chip,
+                    AppLocaleManager.formatInteger(favoriteCount, selectedLanguage)
+                ),
+                icon = if (showFavoritesOnly) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                selected = showFavoritesOnly,
+                onClick = onToggleFavoritesOnly,
+                modifier = Modifier.testTag("all_palettes_favorites_filter_chip")
+            )
             PaletteSortPillChip(
                 label = stringResource(PaletteSortMode.NUMERIC.labelRes),
                 icon = Icons.Filled.Tag,
@@ -565,14 +928,27 @@ private fun AllPalettesListView(
                         .padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    val limitSpeech = stringResource(R.string.a11y_announce_limit_349)
                     Surface(
                         shape = RoundedCornerShape(32.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        border = BorderStroke(
+                            if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                            ColorUtils.ensureHighContrastBorderColor(
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                accessibility.isHighContrastActive,
+                                defaultAlpha = 0.5f
+                            )
+                        ),
                         tonalElevation = 3.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 420.dp)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Assertive
+                                contentDescription = limitSpeech
+                            }
                             .testTag("all_palettes_limit_349_card")
                     ) {
                         Column(
@@ -599,7 +975,8 @@ private fun AllPalettesListView(
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -631,6 +1008,74 @@ private fun AllPalettesListView(
                                     text = AppLocaleManager.ltrIsolate(stringResource(R.string.limit_349_btn)),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            filteredRows.isEmpty() && showFavoritesOnly && searchQuery.isBlank() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 420.dp)
+                            .testTag("all_palettes_empty_favorites")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.BookmarkBorder,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(R.string.favorite_palettes_empty_filter_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.favorite_palettes_empty_filter_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            FilledTonalButton(
+                                onClick = onShowAllPalettes,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("all_palettes_show_all_from_favorites_btn")
+                            ) {
+                                Text(
+                                    stringResource(R.string.favorite_palettes_show_all_btn),
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -710,10 +1155,12 @@ private fun AllPalettesListView(
                             rowModel = rowModel,
                             selectedLanguage = selectedLanguage,
                             isSelected = selectedPaletteId == combo.id,
+                            isFavorite = combo.id in favoritePaletteIds,
                             enableSharedTransition = activeTransitionId == combo.id,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
-                            onClick = { onOpenDetail(combo) }
+                            onClick = { onOpenDetail(combo) },
+                            onToggleFavorite = { onToggleFavoritePalette(combo) }
                         )
                     }
                 }
@@ -773,19 +1220,22 @@ private fun PaletteListCardItem(
     rowModel: PaletteRowUiModel,
     selectedLanguage: SupportedLanguage,
     isSelected: Boolean,
+    isFavorite: Boolean,
     enableSharedTransition: Boolean,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
-    onClick: () -> Unit
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit
 ) {
     val combination = rowModel.combination
     val formattedId = AppLocaleManager.formatInteger(combination.id, selectedLanguage)
 
-    with(sharedTransitionScope) {
-        val cardSharedModifier = if (enableSharedTransition) {
+    val useShared = enableSharedTransition && sharedTransitionScope != null && animatedVisibilityScope != null
+    val cardSharedModifier = if (useShared) {
+        with(sharedTransitionScope!!) {
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = "palette_card_${combination.id}"),
-                animatedVisibilityScope = animatedVisibilityScope,
+                animatedVisibilityScope = animatedVisibilityScope!!,
                 boundsTransform = { _, _ ->
                     spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -794,23 +1244,27 @@ private fun PaletteListCardItem(
                 },
                 clipInOverlayDuringTransition = OverlayClip(LIST_CARD_SHAPE)
             )
-        } else {
-            Modifier
         }
+    } else {
+        Modifier
+    }
 
-        val titleSharedModifier = if (enableSharedTransition) {
+    val titleSharedModifier = if (useShared) {
+        with(sharedTransitionScope!!) {
             Modifier.sharedElement(
                 sharedContentState = rememberSharedContentState(key = "palette_title_${combination.id}"),
-                animatedVisibilityScope = animatedVisibilityScope
+                animatedVisibilityScope = animatedVisibilityScope!!
             )
-        } else {
-            Modifier
         }
+    } else {
+        Modifier
+    }
 
-        val barSharedModifier = if (enableSharedTransition) {
+    val barSharedModifier = if (useShared) {
+        with(sharedTransitionScope!!) {
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = "palette_bar_${combination.id}"),
-                animatedVisibilityScope = animatedVisibilityScope,
+                animatedVisibilityScope = animatedVisibilityScope!!,
                 boundsTransform = { _, _ ->
                     spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
@@ -819,30 +1273,54 @@ private fun PaletteListCardItem(
                 },
                 clipInOverlayDuringTransition = OverlayClip(CircleShape)
             )
-        } else {
-            Modifier
         }
+    } else {
+        Modifier
+    }
 
         // Flat tonal Surface (zero hardware shadow elevation) for crisp 60–144Hz scrolling
+        val accessibility = LocalAccessibilityCapabilities.current
+        val cardSurfaceColor = if (isSelected) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        }
+        val activePrefix = stringResource(R.string.a11y_palette_active_prefix)
+        val fullCardSummary = if (isSelected) "$activePrefix. ${rowModel.a11ySummary}" else rowModel.a11ySummary
+        val bookmarkActionLabel = stringResource(
+            if (isFavorite) R.string.a11y_action_unbookmark_palette else R.string.a11y_action_bookmark_palette
+        )
+
         Surface(
             onClick = onClick,
             shape = LIST_CARD_SHAPE,
-            color = if (isSelected) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
+            color = cardSurfaceColor,
             border = BorderStroke(
-                width = if (isSelected) 2.dp else 1.dp,
+                width = if (isSelected) 2.dp else if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
                 color = if (isSelected) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    ColorUtils.ensureHighContrastBorderColor(
+                        cardSurfaceColor,
+                        MaterialTheme.colorScheme.outlineVariant,
+                        accessibility.isHighContrastActive,
+                        defaultAlpha = 0.45f
+                    )
                 }
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(cardSharedModifier)
+                .semantics {
+                    selected = isSelected
+                    contentDescription = fullCardSummary
+                    customActions = listOf(
+                        CustomAccessibilityAction(bookmarkActionLabel) {
+                            onToggleFavorite()
+                            true
+                        }
+                    )
+                }
                 .testTag("hidden_palette_card_${combination.id}")
         ) {
             Column(
@@ -896,12 +1374,33 @@ private fun PaletteListCardItem(
                         }
                     }
 
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.cd_open_palette, formattedId),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(
+                            onClick = onToggleFavorite,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("palette_favorite_btn_${combination.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = stringResource(
+                                    if (isFavorite) R.string.cd_bookmarked_palette else R.string.cd_bookmark_palette
+                                ),
+                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.cd_open_palette, formattedId),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 if (rowModel.subtitle.isNotBlank()) {
@@ -927,7 +1426,6 @@ private fun PaletteListCardItem(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -935,24 +1433,37 @@ private fun PaletteColorPreviewBar(
     colors: List<Color>,
     modifier: Modifier = Modifier
 ) {
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val accessibility = LocalAccessibilityCapabilities.current
+    val outlineColor = ColorUtils.ensureHighContrastBorderColor(
+        MaterialTheme.colorScheme.surfaceContainerLow,
+        MaterialTheme.colorScheme.outlineVariant,
+        accessibility.isHighContrastActive,
+        defaultAlpha = 0.45f
+    )
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(14.dp)
             .clip(CircleShape)
-            .border(0.75.dp, outlineColor, CircleShape)
+            .border(if (accessibility.isHighContrastActive) 1.25.dp else 0.75.dp, outlineColor, CircleShape)
     ) {
-        if (colors.isEmpty()) return@Canvas
-        val segmentWidth = size.width / colors.size
-        for (index in colors.indices) {
-            val left = index * segmentWidth
-            val width = if (index == colors.lastIndex) size.width - left else segmentWidth + 0.75f
+        val segments = computePaletteBarSegments(colors.size, size.width, isRtl)
+        for (segment in segments) {
             drawRect(
-                color = colors[index],
-                topLeft = Offset(left, 0f),
-                size = Size(width, size.height)
+                color = colors[segment.colorIndex],
+                topLeft = Offset(segment.left, 0f),
+                size = Size(segment.width, size.height)
             )
+            // Under OS Daltonizer color correction, draw crisp contrasting divider ticks between swatches
+            if (accessibility.isColorCorrectionEnabled && segment.left > 0.5f) {
+                drawLine(
+                    color = ColorUtils.getContrastingTextColor(colors[segment.colorIndex]).copy(alpha = 0.55f),
+                    start = Offset(segment.left, 0f),
+                    end = Offset(segment.left, size.height),
+                    strokeWidth = 1.5.dp.toPx()
+                )
+            }
         }
     }
 }
@@ -968,26 +1479,33 @@ private fun PaletteDetailView(
     wadaColors: List<WadaColor>,
     selectedLanguage: SupportedLanguage,
     isSelected: Boolean,
+    isFavorite: Boolean,
     showBackToList: Boolean,
     enableSharedTransition: Boolean,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
+    allowInternalTwoPane: Boolean = false,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     onBackToList: () -> Unit,
     onExit: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onApply: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onExportPng: () -> Unit
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
+    val adaptive = LocalAdaptiveLayoutSpec.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val localizedComboTitle = remember(combination, wadaColors, selectedLanguage, context) {
         WadaColorLocalizer.localizedCombinationName(combination, wadaColors, selectedLanguage, context)
     }
-    with(sharedTransitionScope) {
-        val cardSharedModifier = if (enableSharedTransition) {
+    val useShared = enableSharedTransition && sharedTransitionScope != null && animatedVisibilityScope != null
+    val cardSharedModifier = if (useShared) {
+        with(sharedTransitionScope!!) {
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = "palette_card_${combination.id}"),
-                animatedVisibilityScope = animatedVisibilityScope,
+                animatedVisibilityScope = animatedVisibilityScope!!,
                 boundsTransform = { _, _ ->
                     spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -996,23 +1514,27 @@ private fun PaletteDetailView(
                 },
                 clipInOverlayDuringTransition = OverlayClip(DETAIL_CARD_SHAPE)
             )
-        } else {
-            Modifier
         }
+    } else {
+        Modifier
+    }
 
-        val titleSharedModifier = if (enableSharedTransition) {
+    val titleSharedModifier = if (useShared) {
+        with(sharedTransitionScope!!) {
             Modifier.sharedElement(
                 sharedContentState = rememberSharedContentState(key = "palette_title_${combination.id}"),
-                animatedVisibilityScope = animatedVisibilityScope
+                animatedVisibilityScope = animatedVisibilityScope!!
             )
-        } else {
-            Modifier
         }
+    } else {
+        Modifier
+    }
 
-        val barSharedModifier = if (enableSharedTransition) {
+    val barSharedModifier = if (useShared) {
+        with(sharedTransitionScope!!) {
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = "palette_bar_${combination.id}"),
-                animatedVisibilityScope = animatedVisibilityScope,
+                animatedVisibilityScope = animatedVisibilityScope!!,
                 boundsTransform = { _, _ ->
                     spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
@@ -1021,13 +1543,47 @@ private fun PaletteDetailView(
                 },
                 clipInOverlayDuringTransition = OverlayClip(CircleShape)
             )
-        } else {
-            Modifier
         }
+    } else {
+        Modifier
+    }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (keyEvent.key) {
+                        Key.DirectionLeft -> {
+                            if (isRtl) {
+                                if (currentIndex < totalCount - 1) {
+                                    onNext()
+                                    true
+                                } else false
+                            } else {
+                                if (currentIndex > 0) {
+                                    onPrev()
+                                    true
+                                } else false
+                            }
+                        }
+                        Key.DirectionRight -> {
+                            if (isRtl) {
+                                if (currentIndex > 0) {
+                                    onPrev()
+                                    true
+                                } else false
+                            } else {
+                                if (currentIndex < totalCount - 1) {
+                                    onNext()
+                                    true
+                                } else false
+                            }
+                        }
+                        else -> false
+                    }
+                }
                 .padding(top = 12.dp, bottom = 24.dp)
         ) {
             // Top Bar: Back to List (or Exit in Easter Egg) + Counter + Part Badge
@@ -1073,8 +1629,18 @@ private fun PaletteDetailView(
                 Surface(
                     shape = WadaShapes.FilterPill,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.testTag("hidden_palette_counter")
+                    border = BorderStroke(
+                        if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                        ColorUtils.ensureHighContrastBorderColor(
+                            MaterialTheme.colorScheme.surfaceContainerHighest,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            accessibility.isHighContrastActive,
+                            defaultAlpha = 0.5f
+                        )
+                    ),
+                    modifier = Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag("hidden_palette_counter")
                 ) {
                     val displayedNumber = if (usePaletteIdInCounter) combination.id else currentIndex + 1
                     Text(
@@ -1112,255 +1678,426 @@ private fun PaletteDetailView(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Expanded Palette Detail Card (connected via sharedBounds/sharedElement)
-            Surface(
-                shape = DETAIL_CARD_SHAPE,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    width = if (isSelected) 2.dp else 1.dp,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                ),
-                tonalElevation = 2.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(horizontal = 20.dp)
-                    .then(cardSharedModifier)
-                    .testTag("palette_detail_view_${combination.id}")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
+            val applyActionLabel = stringResource(R.string.a11y_action_apply_palette)
+            val exportActionLabel = stringResource(R.string.a11y_action_export_png)
+            val detailBookmarkLabel = stringResource(
+                if (isFavorite) R.string.a11y_action_unbookmark_palette else R.string.a11y_action_bookmark_palette
+            )
+            val lore = remember(combination.id, wadaColors, selectedLanguage, context) {
+                PaletteExportHelper.getHarmonyLoreForPalette(
+                    combination = combination,
+                    wadaColors = wadaColors,
+                    context = context,
+                    language = selectedLanguage
+                )
+            }
+
+            @Composable
+            fun DetailHeroCard(cardModifier: Modifier) {
+                Surface(
+                    shape = DETAIL_CARD_SHAPE,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        width = if (isSelected || accessibility.isHighContrastActive) 2.dp else 1.dp,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            ColorUtils.ensureHighContrastBorderColor(
+                                MaterialTheme.colorScheme.surface,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                accessibility.isHighContrastActive,
+                                defaultAlpha = 0.5f
+                            )
+                        }
+                    ),
+                    tonalElevation = 2.dp,
+                    modifier = cardModifier
+                        .then(cardSharedModifier)
+                        .semantics {
+                            customActions = listOf(
+                                CustomAccessibilityAction(applyActionLabel) {
+                                    onApply()
+                                    true
+                                },
+                                CustomAccessibilityAction(detailBookmarkLabel) {
+                                    onToggleFavorite()
+                                    true
+                                },
+                                CustomAccessibilityAction(exportActionLabel) {
+                                    onExportPng()
+                                    true
+                                }
+                            )
+                        }
+                        .testTag("palette_detail_view_${combination.id}")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(
-                                    R.string.palette_number_title,
-                                    AppLocaleManager.formatInteger(combination.id, selectedLanguage)
-                                ),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = titleSharedModifier
-                            )
-                            if (localizedComboTitle.isNotBlank()) {
-                                Text(
-                                    text = localizedComboTitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = onExportPng,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                                .testTag("hidden_palette_export_btn_${combination.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.IosShare,
-                                contentDescription = stringResource(R.string.cd_export_palette_png),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    if (parsedColors.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        PaletteColorPreviewBar(
-                            colors = parsedColors,
-                            modifier = Modifier
-                                .height(16.dp)
-                                .then(barSharedModifier)
-                                .testTag("palette_preview_bar_${combination.id}")
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Full-height color swatch breakdown
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .fillMaxSize()
+                            .padding(16.dp)
                     ) {
-                        combination.colors.forEachIndexed { idx, hex ->
-                            val parsedColor = parsedColors.getOrElse(idx) { ColorUtils.parseSafeColor(hex) }
-                            val textColor = ColorUtils.getContrastingTextColor(parsedColor)
-                            val traditional = remember(hex, wadaColors, selectedLanguage, context) {
-                                WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, selectedLanguage, context)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.palette_number_title,
+                                        AppLocaleManager.formatInteger(combination.id, selectedLanguage)
+                                    ),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = titleSharedModifier.semantics { heading() }
+                                )
+                                if (localizedComboTitle.isNotBlank()) {
+                                    Text(
+                                        text = localizedComboTitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = parsedColor,
-                                border = BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.12f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
+                                IconButton(
+                                    onClick = onToggleFavorite,
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .size(48.dp)
+                                        .background(
+                                            if (isFavorite) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            CircleShape
+                                        )
+                                        .testTag("hidden_palette_favorite_btn_${combination.id}")
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = traditional.wadaName,
-                                            color = textColor,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (traditional.japaneseRomaji.isNotBlank() || traditional.japaneseKanji.isNotBlank()) {
-                                            Text(
-                                                text = "${traditional.japaneseRomaji} • ${traditional.japaneseKanji}",
-                                                color = textColor.copy(alpha = 0.85f),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                        }
-                                    }
+                                    Icon(
+                                        imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                        contentDescription = stringResource(
+                                            if (isFavorite) R.string.cd_bookmarked_palette else R.string.cd_bookmark_palette
+                                        ),
+                                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
 
-                                    Surface(
-                                        shape = WadaShapes.FilterPill,
-                                        color = textColor.copy(alpha = 0.18f),
-                                        modifier = Modifier.padding(start = 8.dp)
-                                    ) {
-                                        Text(
-                                            text = AppLocaleManager.ltrIsolate(hex.uppercase()),
-                                            color = textColor,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
+                                IconButton(
+                                    onClick = onExportPng,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                                        .testTag("hidden_palette_export_btn_${combination.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.IosShare,
+                                        contentDescription = stringResource(R.string.cd_export_palette_png),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (parsedColors.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            PaletteColorPreviewBar(
+                                colors = parsedColors,
+                                modifier = Modifier
+                                    .height(16.dp)
+                                    .then(barSharedModifier)
+                                    .testTag("palette_preview_bar_${combination.id}")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Full-height color swatch breakdown
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            combination.colors.forEachIndexed { idx, hex ->
+                                val parsedColor = parsedColors.getOrElse(idx) { ColorUtils.parseSafeColor(hex) }
+                                val textColor = ColorUtils.getContrastingTextColor(parsedColor)
+                                val traditional = remember(hex, wadaColors, selectedLanguage, context) {
+                                    WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, selectedLanguage, context)
+                                }
+                                val swatchSpokenDesc = remember(hex, traditional, selectedLanguage, accessibility.isColorCorrectionEnabled, context) {
+                                    AccessibilityDescriptionBuilder.describeSwatch(
+                                        context = context,
+                                        hex = hex,
+                                        traditional = traditional,
+                                        language = selectedLanguage,
+                                        includeFamily = accessibility.isColorCorrectionEnabled
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = parsedColor,
+                                    border = BorderStroke(
+                                        if (accessibility.isHighContrastActive) 1.5.dp else 0.5.dp,
+                                        Color.Black.copy(alpha = if (accessibility.isHighContrastActive) 0.45f else 0.12f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = swatchSpokenDesc
+                                        }
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        DaltonizerSwatchPatternOverlay(hexColor = hex)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = traditional.wadaName,
+                                                    color = textColor,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (traditional.japaneseRomaji.isNotBlank() || traditional.japaneseKanji.isNotBlank()) {
+                                                    Text(
+                                                        text = AppLocaleManager.formatBidiSeparated(
+                                                            parts = listOf(traditional.japaneseRomaji, traditional.japaneseKanji),
+                                                            language = selectedLanguage
+                                                        ),
+                                                        color = textColor.copy(alpha = 0.85f),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                }
+                                            }
+
+                                            Surface(
+                                                shape = WadaShapes.FilterPill,
+                                                color = textColor.copy(alpha = 0.18f),
+                                                modifier = Modifier.padding(start = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = AppLocaleManager.ltrIsolate(hex.uppercase()),
+                                                    color = textColor,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = lore.harmonyType,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val lore = remember(combination.id, wadaColors, selectedLanguage, context) {
-                        PaletteExportHelper.getHarmonyLoreForPalette(
-                            combination = combination,
-                            wadaColors = wadaColors,
-                            context = context,
-                            language = selectedLanguage
+            @Composable
+            fun DetailNavigationFooter(footerModifier: Modifier) {
+                Row(
+                    modifier = footerModifier,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalIconButton(
+                        onClick = onPrev,
+                        enabled = currentIndex > 0,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("hidden_palette_prev_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_previous_palette)
                         )
                     }
-                    Surface(
+
+                    Button(
+                        onClick = onApply,
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth()
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            contentColor = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp)
+                            .height(48.dp)
+                            .testTag("hidden_palette_apply_button")
                     ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = lore.harmonyType,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            text = if (isSelected) {
+                                stringResource(R.string.hidden_selected_palette)
+                            } else {
+                                stringResource(R.string.hidden_apply_palette)
+                            },
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = onNext,
+                        enabled = currentIndex < totalCount - 1,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("hidden_palette_next_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = stringResource(R.string.cd_next_palette)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Bottom Footer: Previous, Apply, Next
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilledTonalIconButton(
-                    onClick = onPrev,
-                    enabled = currentIndex > 0,
-                    shape = CircleShape,
+            if (allowInternalTwoPane && (adaptive.isTwoPaneEnabled || adaptive.isTabletopPosture)) {
+                AdaptiveTwoPaneLayout(
+                    allowTabletopSplit = true,
+                    startPaneWeight = 0.56f,
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("hidden_palette_prev_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_previous_palette)
-                    )
-                }
-
-                Button(
-                    onClick = onApply,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        },
-                        contentColor = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        }
-                    ),
-                    modifier = Modifier
+                        .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 12.dp)
-                        .height(48.dp)
-                        .testTag("hidden_palette_apply_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isSelected) {
-                            stringResource(R.string.hidden_selected_palette)
-                        } else {
-                            stringResource(R.string.hidden_apply_palette)
-                        },
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                        .padding(horizontal = adaptive.horizontalPaddingDp),
+                    singlePaneContent = {},
+                    startPane = {
+                        DetailHeroCard(cardModifier = Modifier.fillMaxSize())
+                    },
+                    endPane = {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Surface(
+                                shape = DETAIL_CARD_SHAPE,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                                    ColorUtils.ensureHighContrastBorderColor(
+                                        MaterialTheme.colorScheme.surfaceContainerLow,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        accessibility.isHighContrastActive,
+                                        defaultAlpha = 0.45f
+                                    )
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(20.dp),
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Text(
+                                            text = lore.harmonyType,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = lore.principle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = lore.description,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (lore.applicationAdvice.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = lore.applicationAdvice,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
 
-                FilledTonalIconButton(
-                    onClick = onNext,
-                    enabled = currentIndex < totalCount - 1,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("hidden_palette_next_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = stringResource(R.string.cd_next_palette)
-                    )
-                }
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            DetailNavigationFooter(footerModifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                )
+            } else {
+                DetailHeroCard(
+                    cardModifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 20.dp)
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                DetailNavigationFooter(
+                    footerModifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                )
             }
         }
-    }
 }

@@ -26,15 +26,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
+import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.theme.WadaShapes
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorLocalizer
 
@@ -107,7 +115,8 @@ fun WadaPaletteHistoryDialog(
                             text = stringResource(R.string.history_dialog_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() }
                         )
                         Text(
                             text = stringResource(R.string.history_dialog_subtitle),
@@ -212,32 +221,51 @@ private fun HistoryPaletteItem(
     onApply: () -> Unit
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
     val localizedName = WadaColorLocalizer.localizedCombinationName(
         combination = combination,
         wadaColors = wadaColors,
         language = selectedLanguage,
         context = context
     )
+    val cardSurface = if (isSelected) {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val itemSpokenDesc = AccessibilityDescriptionBuilder.describePaletteCard(
+        context = context,
+        combination = combination,
+        wadaColors = wadaColors,
+        language = selectedLanguage,
+        isSelected = isSelected,
+        includeColorFamilies = accessibility.isColorCorrectionEnabled
+    )
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onApply)
+            .clickable(role = Role.Button, onClick = onApply)
+            .semantics(mergeDescendants = true) {
+                selected = isSelected
+                contentDescription = itemSpokenDesc
+            }
             .testTag("history_palette_item_${combination.id}"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.surfaceContainerHighest
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            }
+            containerColor = cardSurface
         ),
         border = BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
+            width = if (isSelected || accessibility.isHighContrastActive) 2.dp else 1.dp,
             color = if (isSelected) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                ColorUtils.ensureHighContrastBorderColor(
+                    cardSurface,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    accessibility.isHighContrastActive,
+                    defaultAlpha = 0.4f
+                )
             }
         )
     ) {
@@ -340,9 +368,15 @@ private fun HistoryPaletteItem(
                             .weight(1f)
                             .fillMaxHeight()
                             .background(color)
-                            .border(BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.1f))),
+                            .border(
+                                BorderStroke(
+                                    if (accessibility.isHighContrastActive) 1.dp else 0.5.dp,
+                                    Color.Black.copy(alpha = if (accessibility.isHighContrastActive) 0.4f else 0.1f)
+                                )
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
+                        DaltonizerSwatchPatternOverlay(hexColor = hex)
                         Text(
                             text = AppLocaleManager.ltrIsolate(hex.removePrefix("#").uppercase()),
                             style = MaterialTheme.typography.labelSmall,

@@ -15,9 +15,15 @@ import kotlinx.coroutines.withContext
 class ClothingRepository(
     private val clothingDao: ClothingDao,
     private val context: Context,
-    private val localCacheDao: LocalCacheDao = AppDatabase.getDatabase(context).localCacheDao()
+    private val localCacheDao: LocalCacheDao = AppDatabase.getDatabase(context).localCacheDao(),
+    private val favoritePaletteDao: FavoritePaletteDao = AppDatabase.getDatabase(context).favoritePaletteDao()
 ) {
     val allClothing: Flow<List<ClothingItem>> = clothingDao.getAllClothing()
+
+    val favoritePaletteRecords: Flow<List<FavoritePalette>> = favoritePaletteDao.observeFavoritePalettes()
+
+    val favoritePaletteIds: Flow<Set<Int>> = favoritePaletteRecords
+        .map { rows -> rows.map { it.combinationId }.toSet() }
 
     val colorGroupCounts: Flow<Map<String, Int>> = clothingDao.getColorGroupCounts()
         .map { rows -> rows.associate { it.colorGroup to it.itemCount } }
@@ -61,6 +67,41 @@ class ClothingRepository(
         withContext(Dispatchers.IO) {
             clothingDao.updateFavorite(id, isFavorite)
         }
+    }
+
+    suspend fun toggleFavoritePalette(combinationId: Int): Boolean = withContext(Dispatchers.IO) {
+        val currentlyFavorite = favoritePaletteDao.isFavorite(combinationId)
+        if (currentlyFavorite) {
+            favoritePaletteDao.deleteFavoriteById(combinationId)
+            false
+        } else {
+            favoritePaletteDao.insertFavorite(
+                FavoritePalette(
+                    combinationId = combinationId,
+                    createdAtMillis = System.currentTimeMillis()
+                )
+            )
+            true
+        }
+    }
+
+    suspend fun setFavoritePalette(combinationId: Int, isFavorite: Boolean) {
+        withContext(Dispatchers.IO) {
+            if (isFavorite) {
+                favoritePaletteDao.insertFavorite(
+                    FavoritePalette(
+                        combinationId = combinationId,
+                        createdAtMillis = System.currentTimeMillis()
+                    )
+                )
+            } else {
+                favoritePaletteDao.deleteFavoriteById(combinationId)
+            }
+        }
+    }
+
+    suspend fun getFavoritePaletteIdsOnce(): List<Int> = withContext(Dispatchers.IO) {
+        favoritePaletteDao.getFavoriteIdsOnce()
     }
 
     suspend fun updateClothingColorAndPath(
@@ -188,7 +229,11 @@ class ClothingRepository(
             }
         }.apply()
         com.example.util.AppLocaleManager.fromTag(tag)?.let { lang ->
-            com.example.util.WadaColorLocalizer.ensureLoaded(context, lang)
+            com.example.util.AppLocaleManager.syncRuntimeLocale(
+                context = context,
+                language = lang,
+                syncSystemLocaleManager = false
+            )
         }
     }
 
@@ -197,14 +242,13 @@ class ClothingRepository(
     }
 
     fun resolveInitialLanguage(): com.example.util.SupportedLanguage {
-        val saved = getAppLanguageTag()
-        val locales = try {
-            context.resources.configuration.locales
-        } catch (_: Exception) {
-            null
-        }
-        val resolved = com.example.util.AppLocaleManager.resolveFromLocaleList(saved, locales)
+        val resolved = com.example.util.AppLocaleManager.resolvePreferredLanguage(context)
         com.example.util.WadaColorLocalizer.ensureLoaded(context, resolved)
+        com.example.util.AppLocaleManager.syncRuntimeLocale(
+            context = context,
+            language = resolved,
+            syncSystemLocaleManager = false
+        )
         return resolved
     }
 

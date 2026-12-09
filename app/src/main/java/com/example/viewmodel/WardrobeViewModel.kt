@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.flow.catch
 import java.io.File
 import java.io.FileOutputStream
 
@@ -44,11 +46,16 @@ class WardrobeViewModel(
     private val repository: ClothingRepository
 ) : ViewModel() {
 
+    private val ioStateScope = viewModelScope + kotlinx.coroutines.Dispatchers.IO
+
     // All registered clothing items
     val allClothing: StateFlow<List<ClothingItem>> = repository.allClothing
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
         .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
+            scope = ioStateScope,
+            started = SharingStarted.Eagerly,
             initialValue = emptyList()
         )
 
@@ -71,6 +78,36 @@ class WardrobeViewModel(
     // Wada Palette exploration history (last 5 explored combinations)
     private val _paletteHistory = MutableStateFlow<List<WadaCombination>>(emptyList())
     val paletteHistory: StateFlow<List<WadaCombination>> = _paletteHistory.asStateFlow()
+
+    // Locally persisted bookmarked palette IDs & resolved combinations (most recently saved first)
+    val favoritePaletteIds: StateFlow<Set<Int>> = repository.favoritePaletteIds
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
+        .stateIn(
+            scope = ioStateScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptySet()
+        )
+
+    val favoritePalettes: StateFlow<List<WadaCombination>> = combine(
+        repository.favoritePaletteRecords
+            .catch { e ->
+                if (e !is IllegalStateException) throw e
+            },
+        _wadaCombinations
+    ) { records, combinations ->
+        if (records.isEmpty() || combinations.isEmpty()) {
+            emptyList()
+        } else {
+            val comboById = combinations.associateBy { it.id }
+            records.mapNotNull { fav -> comboById[fav.combinationId] }
+        }
+    }.stateIn(
+        scope = ioStateScope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptyList()
+    )
 
     // App Theme setting: "SYSTEM", "LIGHT", "DARK"
     private val _themeSetting = MutableStateFlow("SYSTEM")
@@ -104,6 +141,9 @@ class WardrobeViewModel(
      * SQLite Room-backed primary color group counts for offline filter pills.
      */
     val colorGroupCounts: StateFlow<Map<String, Int>> = repository.colorGroupCounts
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -233,6 +273,9 @@ class WardrobeViewModel(
         // Automatically tag any existing wardrobe items missing primary color group or cached Wada color label
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             combine(repository.allClothing, _wadaColors) { items, colors -> items to colors }
+                .catch { e ->
+                    if (e !is IllegalStateException) throw e
+                }
                 .collect { (items, colors) ->
                     for (item in items) {
                         val shouldBackfillGroup = item.colorGroup.isBlank() && autoTaggedGroupIds.add(item.id)
@@ -875,8 +918,11 @@ class WardrobeViewModel(
 
     /**
      * Switch and persist the active app language immediately across the entire UI.
+     * Ensures Wada dictionary data is warm before triggering Compose layout-direction transition.
      */
     fun setAppLanguage(language: com.example.util.SupportedLanguage) {
+        if (_selectedLanguage.value == language) return
+        java.util.Locale.setDefault(language.toLocale())
         repository.preloadLanguageDictionary(language)
         repository.setAppLanguageTag(language.tag)
         _selectedLanguage.value = language
@@ -909,6 +955,24 @@ class WardrobeViewModel(
     fun toggleFavorite(item: ClothingItem) {
         viewModelScope.launch {
             repository.toggleFavorite(item.id, !item.isFavorite)
+        }
+    }
+
+    /**
+     * Toggle locally persisted bookmark status of a Sanzo Wada palette combination.
+     */
+    fun toggleFavoritePalette(combination: WadaCombination) {
+        viewModelScope.launch {
+            repository.toggleFavoritePalette(combination.id)
+        }
+    }
+
+    /**
+     * Explicitly set or remove a Sanzo Wada palette bookmark in local storage.
+     */
+    fun setFavoritePalette(combinationId: Int, isFavorite: Boolean) {
+        viewModelScope.launch {
+            repository.setFavoritePalette(combinationId, isFavorite)
         }
     }
 

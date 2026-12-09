@@ -8,9 +8,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -21,15 +23,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
+import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.theme.WadaShapes
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.PaletteHarmonyLore
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorRegistry
@@ -45,19 +53,30 @@ fun PaletteHarmonyInfoDialog(
     lore: PaletteHarmonyLore,
     onExportPng: () -> Unit,
     onDismiss: () -> Unit,
-    selectedLanguage: SupportedLanguage = SupportedLanguage.EN
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
+    val dialogSurface = MaterialTheme.colorScheme.surface
+    val dialogBorder = ColorUtils.ensureHighContrastBorderColor(
+        dialogSurface,
+        MaterialTheme.colorScheme.outlineVariant,
+        accessibility.isHighContrastActive,
+        defaultAlpha = 0.5f
+    )
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = dialogSurface
             ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, dialogBorder),
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 560.dp)
                 .padding(vertical = 16.dp)
                 .testTag("palette_harmony_info_dialog")
         ) {
@@ -98,34 +117,77 @@ fun PaletteHarmonyInfoDialog(
                             text = stringResource(R.string.harmony_dialog_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
 
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("close_palette_harmony_dialog_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.cd_dismiss),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onToggleFavorite != null) {
+                            IconButton(
+                                onClick = onToggleFavorite,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("dialog_favorite_palette_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                    contentDescription = stringResource(
+                                        if (isFavorite) R.string.cd_bookmarked_palette else R.string.cd_bookmark_palette
+                                    ),
+                                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("close_palette_harmony_dialog_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.cd_dismiss),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Palette Swatches Row Preview
+                val swatchRowDesc = AccessibilityDescriptionBuilder.describePaletteCard(
+                    context = context,
+                    combination = combination,
+                    wadaColors = wadaColors,
+                    language = selectedLanguage,
+                    isSelected = false,
+                    includeColorFamilies = accessibility.isColorCorrectionEnabled
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(38.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .border(BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)), RoundedCornerShape(12.dp)),
+                        .border(
+                            BorderStroke(
+                                if (accessibility.isHighContrastActive) 1.5.dp else 0.5.dp,
+                                ColorUtils.ensureHighContrastBorderColor(
+                                    dialogSurface,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    accessibility.isHighContrastActive,
+                                    defaultAlpha = 0.5f
+                                )
+                            ),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = swatchRowDesc
+                        },
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     combination.colors.forEach { hex ->
@@ -145,6 +207,7 @@ fun PaletteHarmonyInfoDialog(
                                 .background(color),
                             contentAlignment = Alignment.Center
                         ) {
+                            DaltonizerSwatchPatternOverlay(hexColor = hex)
                             Text(
                                 text = traditional.wadaName.take(7),
                                 style = MaterialTheme.typography.labelSmall,
@@ -162,7 +225,15 @@ fun PaletteHarmonyInfoDialog(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    border = BorderStroke(
+                        if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                        ColorUtils.ensureHighContrastBorderColor(
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            accessibility.isHighContrastActive,
+                            defaultAlpha = 0.35f
+                        )
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {

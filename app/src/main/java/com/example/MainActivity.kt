@@ -22,6 +22,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val initialLanguage = AppLocaleManager.resolvePreferredLanguage(this)
+        AppLocaleManager.syncRuntimeLocale(this, initialLanguage, syncSystemLocaleManager = false)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -30,7 +32,8 @@ class MainActivity : ComponentActivity() {
         val repository = ClothingRepository(
             clothingDao = database.clothingDao(),
             context = applicationContext,
-            localCacheDao = database.localCacheDao()
+            localCacheDao = database.localCacheDao(),
+            favoritePaletteDao = database.favoritePaletteDao()
         )
         val factory = WardrobeViewModelFactory(repository)
 

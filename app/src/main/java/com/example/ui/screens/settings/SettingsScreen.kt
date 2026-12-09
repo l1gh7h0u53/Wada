@@ -23,15 +23,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.AdaptiveTwoPaneLayout
 import com.example.ui.screens.dialogs.CategoriesDialog
 import com.example.ui.theme.WadaShapes
 import com.example.ui.theme.buildWadaText
 import com.example.util.AppLocaleManager
+import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.WadaColorLocalizer
 import com.example.viewmodel.WardrobeViewModel
 
@@ -51,39 +58,35 @@ fun SettingsScreen(
     val showStartupAskPrompt by viewModel.showStartupAskPrompt.collectAsState()
     val selectedLanguage by viewModel.selectedLanguage.collectAsState()
 
+    val accessibility = LocalAccessibilityCapabilities.current
+    val adaptive = LocalAdaptiveLayoutSpec.current
+    val surfaceContainerColor = MaterialTheme.colorScheme.surfaceContainer
+    val cardBorderColor = ColorUtils.ensureHighContrastBorderColor(
+        surfaceColor = surfaceContainerColor,
+        preferredColor = MaterialTheme.colorScheme.outlineVariant,
+        highContrastEnabled = accessibility.isHighContrastActive,
+        defaultAlpha = 0.4f
+    )
+    val borderWidth = if (accessibility.isHighContrastActive) 1.5.dp else 1.dp
+
     var showCategoriesDialog by remember { mutableStateOf(false) }
+    val monetMode by viewModel.monetMode.collectAsState()
+    val localizedCategoriesText = remember(categories, selectedLanguage, context) {
+        categories.joinToString(", ") { WadaColorLocalizer.localizedCategory(context, it) }
+    }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp)
-            .padding(bottom = 100.dp)
-            .testTag("settings_screen")
-    ) {
-        // Title Header
-        Text(
-            text = buildWadaText(stringResource(R.string.settings_title)),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Text(
-            text = stringResource(R.string.settings_subtitle),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    val languageAndAppearancePane: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 0. Language & Region Section
+            Text(
+                text = stringResource(R.string.settings_section_language),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() }
+            )
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // 0. Language & Region Section
-        Text(
-            text = stringResource(R.string.settings_section_language),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
         Card(
             modifier = Modifier
@@ -92,8 +95,8 @@ fun SettingsScreen(
                 .clickable(onClick = onOpenLanguageSelector)
                 .testTag("settings_language_card"),
             shape = WadaShapes.OutfitPieceShape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            colors = CardDefaults.cardColors(containerColor = surfaceContainerColor),
+            border = BorderStroke(borderWidth, cardBorderColor)
         ) {
             Row(
                 modifier = Modifier
@@ -135,7 +138,13 @@ fun SettingsScreen(
                                 fontSize = 14.sp
                             )
                             Text(
-                                text = "${selectedLanguage.nativeName} • ${stringResource(selectedLanguage.localizedNameRes)}",
+                                text = AppLocaleManager.formatBidiSeparated(
+                                    parts = listOf(
+                                        selectedLanguage.nativeName,
+                                        stringResource(selectedLanguage.localizedNameRes)
+                                    ),
+                                    language = selectedLanguage
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -160,7 +169,8 @@ fun SettingsScreen(
             text = stringResource(R.string.settings_section_appearance),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -168,8 +178,8 @@ fun SettingsScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = WadaShapes.OutfitPieceShape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            colors = CardDefaults.cardColors(containerColor = surfaceContainerColor),
+            border = BorderStroke(borderWidth, cardBorderColor)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
@@ -236,76 +246,75 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Connected button group for Monet and Standard
-                val monetMode by viewModel.monetMode.collectAsState()
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    SegmentedButton(
-                        selected = monetMode == "MONET",
-                        onClick = { viewModel.setMonetMode("MONET") },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.testTag("theme_monet_btn")
+                    // Connected button group for Monet and Standard
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = stringResource(R.string.settings_engine_monet),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        SegmentedButton(
+                            selected = monetMode == "MONET",
+                            onClick = { viewModel.setMonetMode("MONET") },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            icon = { Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.testTag("theme_monet_btn")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_engine_monet),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        SegmentedButton(
+                            selected = monetMode == "STANDARD",
+                            onClick = { viewModel.setMonetMode("STANDARD") },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.testTag("theme_standard_btn")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_engine_standard),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    SegmentedButton(
-                        selected = monetMode == "STANDARD",
-                        onClick = { viewModel.setMonetMode("STANDARD") },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.testTag("theme_standard_btn")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_engine_standard),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = if (monetMode == "MONET") {
+                            stringResource(R.string.settings_engine_monet_desc)
+                        } else {
+                            stringResource(R.string.settings_engine_standard_desc)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = if (monetMode == "MONET") {
-                        stringResource(R.string.settings_engine_monet_desc)
-                    } else {
-                        stringResource(R.string.settings_engine_standard_desc)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
+    }
 
-        Spacer(modifier = Modifier.height(20.dp))
+    val wardrobeAndAboutPane: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 2. Category Management & Launch Experience
+            Text(
+                text = stringResource(R.string.settings_section_wardrobe),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() }
+            )
 
-        // 2. Category Management & Launch Experience
-        Text(
-            text = stringResource(R.string.settings_section_wardrobe),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        val localizedCategoriesText = remember(categories, selectedLanguage, context) {
-            categories.joinToString(", ") { WadaColorLocalizer.localizedCategory(context, it) }
-        }
+            Spacer(modifier = Modifier.height(8.dp))
 
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .minimumInteractiveComponentSize()
                 .clickable { showCategoriesDialog = true },
             shape = WadaShapes.OutfitPieceShape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            colors = CardDefaults.cardColors(containerColor = surfaceContainerColor),
+            border = BorderStroke(borderWidth, cardBorderColor)
         ) {
             Row(
                 modifier = Modifier
@@ -347,10 +356,11 @@ fun SettingsScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .minimumInteractiveComponentSize()
                 .clickable { viewModel.setShowStartupAskPrompt(!showStartupAskPrompt) },
             shape = WadaShapes.OutfitPieceShape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            colors = CardDefaults.cardColors(containerColor = surfaceContainerColor),
+            border = BorderStroke(borderWidth, cardBorderColor)
         ) {
             Row(
                 modifier = Modifier
@@ -398,7 +408,8 @@ fun SettingsScreen(
             text = stringResource(R.string.settings_section_about_wada),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() }
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -407,7 +418,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = WadaShapes.AsymmetricHeroCard,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            border = BorderStroke(borderWidth, cardBorderColor)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -459,12 +470,86 @@ fun SettingsScreen(
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.settings_footer_subtitle),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline
-            )
+                Text(
+                    text = stringResource(R.string.settings_footer_subtitle),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
         }
+    }
+
+    val containerBottomPadding = if (adaptive.navigationType == com.example.util.AdaptiveNavigationType.BOTTOM_BAR) {
+        adaptive.bottomChromeClearanceDp
+    } else {
+        16.dp
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(
+                start = adaptive.horizontalPaddingDp,
+                end = adaptive.horizontalPaddingDp,
+                top = 16.dp,
+                bottom = containerBottomPadding
+            )
+            .semantics { isTraversalGroup = true }
+            .testTag("settings_screen")
+    ) {
+        // Title Header
+        Text(
+            text = buildWadaText(stringResource(R.string.settings_title)),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            text = stringResource(R.string.settings_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        AdaptiveTwoPaneLayout(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            startPaneWeight = 0.5f,
+            singlePaneContent = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = adaptive.bottomChromeClearanceDp)
+                ) {
+                    languageAndAppearancePane()
+                    Spacer(modifier = Modifier.height(20.dp))
+                    wardrobeAndAboutPane()
+                }
+            },
+            startPane = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = adaptive.bottomChromeClearanceDp)
+                ) {
+                    languageAndAppearancePane()
+                }
+            },
+            endPane = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = adaptive.bottomChromeClearanceDp)
+                ) {
+                    wardrobeAndAboutPane()
+                }
+            }
+        )
     }
 
     if (showCategoriesDialog) {

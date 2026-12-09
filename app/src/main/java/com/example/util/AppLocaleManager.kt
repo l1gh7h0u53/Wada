@@ -1,12 +1,19 @@
 package com.example.util
 
+import android.app.Activity
+import android.app.LocaleManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.content.res.Resources
+import android.os.Build
 import android.os.LocaleList
+import android.text.BidiFormatter
+import android.view.View
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -446,10 +453,67 @@ object AppLocaleManager {
     }
 
     /**
-     * Wraps technical codes like "#1E2C3D", "v1.7.0", or "21°C" in Unicode BiDi isolates
-     * (`U+2066 ... U+2069`) so they remain LTR inside RTL Arabic and Persian sentences.
+     * Wraps technical codes like "#1E2C3D", "v1.7.0", or "21°C / 70°F" in Unicode BiDi LTR
+     * isolates (`U+2066 ... U+2069`) so they remain LTR inside RTL Arabic and Persian text.
      */
     fun ltrIsolate(raw: String): String = "\u2066$raw\u2069"
+
+    /**
+     * Wraps explicit RTL runs in Unicode BiDi RTL isolates (`U+2067 ... U+2069`).
+     */
+    fun rtlIsolate(raw: String): String = "\u2067$raw\u2069"
+
+    /**
+     * Wraps mixed or user-provided segments in Unicode First-Strong Isolates (`U+2068 ... U+2069`)
+     * so each segment resolves its own base direction without leaking into neighboring text.
+     */
+    fun firstStrongIsolate(raw: String): String = "\u2068$raw\u2069"
+
+    /**
+     * Isolates a segment when rendering inside an RTL locale while preserving exact plain strings
+     * for LTR locales (e.g. English/Japanese).
+     */
+    fun isolateForLocale(raw: String, language: SupportedLanguage): String {
+        return if (language.isRtl && raw.isNotBlank()) firstStrongIsolate(raw) else raw
+    }
+
+    /**
+     * Isolates an explicitly LTR run (such as Romaji, Kanji badges, hex codes, or telemetry)
+     * when rendered inside an RTL locale while leaving LTR locales clean.
+     */
+    fun formatBidiMixedLtrSegment(ltrSegment: String, language: SupportedLanguage): String {
+        return if (language.isRtl && ltrSegment.isNotBlank()) ltrIsolate(ltrSegment) else ltrSegment
+    }
+
+    /**
+     * Joins heterogeneous tokens (e.g. translated names, Kanji, Romaji, weather tags) with [separator].
+     * In RTL locales each segment is BiDi-isolated so punctuation and mixed-script runs never reorder.
+     */
+    fun formatBidiSeparated(
+        parts: List<String>,
+        language: SupportedLanguage,
+        separator: String = " • "
+    ): String {
+        val clean = parts.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return ""
+        return if (language.isRtl) {
+            clean.joinToString(separator) { firstStrongIsolate(it) }
+        } else {
+            clean.joinToString(separator)
+        }
+    }
+
+    /**
+     * Formats an arbitrary run through Android's [BidiFormatter] with a pure-JVM safe fallback.
+     */
+    fun formatWithSystemBidiFormatter(text: String, language: SupportedLanguage): String {
+        if (text.isBlank()) return text
+        return try {
+            BidiFormatter.getInstance(language.toLocale()).unicodeWrap(text)
+        } catch (_: Throwable) {
+            isolateForLocale(text, language)
+        }
+    }
 
     fun buildLocalizedConfiguration(baseConfig: Configuration, language: SupportedLanguage): Configuration {
         val locale = language.toLocale()
@@ -457,6 +521,127 @@ object AppLocaleManager {
         config.setLocales(LocaleList(locale))
         config.setLayoutDirection(locale)
         return config
+    }
+
+    tailrec fun findActivity(context: Context?): Activity? = when (context) {
+        is Activity -> context
+        is ContextWrapper -> findActivity(context.baseContext)
+        else -> null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyConfigurationToResources(
+        resources: Resources?,
+        language: SupportedLanguage,
+        desiredViewDirection: Int
+    ) {
+        if (resources == null) return
+        val currentConfig = resources.configuration
+        val targetTag = language.toLocale().toLanguageTag()
+        val currentTag = try {
+            currentConfig.locales.get(0)?.toLanguageTag()
+        } catch (_: Throwable) {
+            null
+        }
+        if (currentConfig.layoutDirection == desiredViewDirection &&
+            currentTag.equals(targetTag, ignoreCase = true)
+        ) {
+            return
+        }
+        val updated = buildLocalizedConfiguration(currentConfig, language)
+        resources.updateConfiguration(updated, resources.displayMetrics)
+    }
+
+    /**
+     * Synchronizes JVM [Locale.setDefault], Android [Configuration.locales] & layout direction,
+     * [Activity.getWindow]'s decorView layoutDirection (mirroring Dialogs/Sheets/Toasts/AndroidViews),
+     * and optionally API 33+ [android.app.LocaleManager.setApplicationLocales].
+     */
+    fun syncRuntimeLocale(
+        context: Context,
+        language: SupportedLanguage,
+        syncSystemLocaleManager: Boolean = false
+    ) {
+        val locale = language.toLocale()
+        if (Locale.getDefault() != locale) {
+            Locale.setDefault(locale)
+        }
+
+        val desiredViewDirection = if (language.isRtl) {
+            View.LAYOUT_DIRECTION_RTL
+        } else {
+            View.LAYOUT_DIRECTION_LTR
+        }
+
+        try {
+            applyConfigurationToResources(context.resources, language, desiredViewDirection)
+        } catch (_: Throwable) {
+        }
+
+        val activity = findActivity(context)
+        if (activity != null) {
+            try {
+                if (activity.resources !== context.resources) {
+                    applyConfigurationToResources(activity.resources, language, desiredViewDirection)
+                }
+                val decorView = activity.window?.decorView
+                if (decorView != null && decorView.layoutDirection != desiredViewDirection) {
+                    decorView.layoutDirection = desiredViewDirection
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        val appContext = context.applicationContext
+        if (appContext != null && appContext !== context && appContext !== activity) {
+            try {
+                applyConfigurationToResources(appContext.resources, language, desiredViewDirection)
+            } catch (_: Throwable) {
+            }
+        }
+
+        if (syncSystemLocaleManager && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                val localeManager = context.getSystemService(LocaleManager::class.java)
+                val targetList = LocaleList.forLanguageTags(language.tag)
+                val currentTags = localeManager?.applicationLocales?.toLanguageTags().orEmpty()
+                val targetTags = targetList.toLanguageTags()
+                if (localeManager != null && !currentTags.equals(targetTags, ignoreCase = true)) {
+                    localeManager.applicationLocales = targetList
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * Resolves active app language prioritizing saved app preferences, then API 33+
+     * system per-app [LocaleManager], then configuration/device locales.
+     */
+    fun resolvePreferredLanguage(context: Context): SupportedLanguage {
+        val prefs = context.getSharedPreferences("wada_settings", Context.MODE_PRIVATE)
+        val savedTag = prefs.getString(PREF_LANGUAGE_KEY, null)
+        if (!savedTag.isNullOrBlank()) {
+            fromTag(savedTag)?.let { return it }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                val localeManager = context.getSystemService(LocaleManager::class.java)
+                val appLocales = localeManager?.applicationLocales
+                if (appLocales != null && !appLocales.isEmpty) {
+                    return resolveFromLocaleList(null, appLocales)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        val deviceLocales = try {
+            context.resources.configuration.locales
+        } catch (_: Exception) {
+            null
+        }
+        return resolveFromLocaleList(null, deviceLocales)
     }
 
     fun createLocalizedContext(base: Context, language: SupportedLanguage): Context {
@@ -473,10 +658,8 @@ object AppLocaleManager {
     }
 
     fun applyToBaseContext(base: Context): Context {
-        val prefs = base.getSharedPreferences("wada_settings", Context.MODE_PRIVATE)
-        val savedTag = prefs.getString(PREF_LANGUAGE_KEY, null)
-        val deviceLocales = base.resources.configuration.locales
-        val resolved = resolveFromLocaleList(savedTag, deviceLocales)
+        val resolved = resolvePreferredLanguage(base)
+        Locale.setDefault(resolved.toLocale())
         return base.createConfigurationContext(
             buildLocalizedConfiguration(base.resources.configuration, resolved)
         )
@@ -484,8 +667,9 @@ object AppLocaleManager {
 }
 
 /**
- * Provides reactive locale Configuration, Context resources, and LayoutDirection (LTR/RTL)
- * across the entire Compose hierarchy whenever [selectedLanguage] switches at runtime.
+ * Provides reactive locale Configuration, Context resources, LayoutDirection (LTR/RTL),
+ * and synchronizes Android's runtime [Locale], [Configuration], and Activity `decorView.layoutDirection`
+ * across the entire Compose and platform View hierarchy whenever [selectedLanguage] switches.
  */
 @Composable
 fun ProvideAppLocale(
@@ -494,6 +678,17 @@ fun ProvideAppLocale(
 ) {
     val baseContext = LocalContext.current
     val baseConfiguration = LocalConfiguration.current
+
+    // Synchronize runtime Locale, resources, and decorView synchronously before Frame 1 composes
+    // so RTL <-> LTR switches happen atomically without stale-direction frames or async broadcasts.
+    remember(selectedLanguage, baseContext) {
+        AppLocaleManager.syncRuntimeLocale(
+            context = baseContext,
+            language = selectedLanguage,
+            syncSystemLocaleManager = false
+        )
+        true
+    }
 
     val localizedConfig = remember(selectedLanguage, baseConfiguration) {
         AppLocaleManager.buildLocalizedConfiguration(baseConfiguration, selectedLanguage)

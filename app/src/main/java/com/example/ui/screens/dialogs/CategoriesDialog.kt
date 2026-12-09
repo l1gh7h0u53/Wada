@@ -19,11 +19,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.util.AppLocaleManager
+import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorLocalizer
 
@@ -48,18 +54,28 @@ fun CategoriesDialog(
     selectedLanguage: SupportedLanguage = SupportedLanguage.EN
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
     var categoryList by remember { mutableStateOf(categories) }
     var newCategoryText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val dialogSurface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val dialogBorder = ColorUtils.ensureHighContrastBorderColor(
+        dialogSurface,
+        MaterialTheme.colorScheme.outlineVariant,
+        accessibility.isHighContrastActive,
+        defaultAlpha = 0.5f
+    )
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = dialogSurface,
             tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, dialogBorder),
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 560.dp)
                 .padding(16.dp)
                 .testTag("categories_dialog")
         ) {
@@ -94,7 +110,8 @@ fun CategoriesDialog(
                             text = stringResource(R.string.categories_dialog_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() }
                         )
                         Text(
                             text = stringResource(
@@ -175,7 +192,9 @@ fun CategoriesDialog(
                         text = errorMessage!!,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 12.dp)
+                        modifier = Modifier
+                            .padding(start = 12.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
                     )
                 }
 
@@ -227,7 +246,7 @@ fun CategoriesDialog(
                                         onClick = {
                                             categoryList = categoryList.filter { it != category }
                                         },
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Delete,

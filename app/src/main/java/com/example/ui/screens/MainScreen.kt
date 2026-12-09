@@ -15,11 +15,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
 import com.example.ui.components.ExpressiveBottomBar
+import com.example.ui.components.ExpressiveNavigationRail
 import com.example.ui.screens.digitizer.DigitizerStudioScreen
 import com.example.ui.screens.outfit.OutfitCanvasScreen
 import com.example.ui.screens.palette.HiddenSimplePaletteScreen
@@ -29,7 +33,16 @@ import com.example.ui.screens.settings.SettingsScreen
 import com.example.ui.screens.startup.StartupAskScreen
 import com.example.ui.screens.wardrobe.WardrobeClosetScreen
 import com.example.ui.theme.WadaTheme
+import com.example.util.AdaptiveNavigationType
+import com.example.util.HingeGeometry
+import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
+import com.example.util.ProvideAdaptiveLayout
 import com.example.util.ProvideAppLocale
+import com.example.util.ProvideSystemAccessibility
+import com.example.util.SystemAccessibilityBridge
+import com.example.util.accessibleEnterTransition
+import com.example.util.accessibleExitTransition
 import com.example.viewmodel.WardrobeViewModel
 
 private enum class LaunchStage {
@@ -55,7 +68,8 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 fun MainScreen(
     viewModel: WardrobeViewModel,
-    initialBypassStartupPrompt: Boolean = false
+    initialBypassStartupPrompt: Boolean = false,
+    overrideHingeGeometry: HingeGeometry? = null
 ) {
     val themeSetting by viewModel.themeSetting.collectAsState()
     val monetMode by viewModel.monetMode.collectAsState()
@@ -66,6 +80,7 @@ fun MainScreen(
     val recreatablePalettes by viewModel.recreatablePalettes.collectAsState()
     val showStartupAskPrompt by viewModel.showStartupAskPrompt.collectAsState()
     val selectedLanguage by viewModel.selectedLanguage.collectAsState()
+    val favoritePaletteIds by viewModel.favoritePaletteIds.collectAsState()
 
     // Launch stage: Ask Window on startup & on reopen from background (unless disabled in Settings)
     var launchStage by rememberSaveable {
@@ -156,17 +171,24 @@ fun MainScreen(
         launchStage = LaunchStage.ASK_WINDOW
     }
 
-    ProvideAppLocale(selectedLanguage = selectedLanguage) {
-        WadaTheme(
-            wadaCombination = selectedCombination,
-            darkTheme = useDarkTheme,
-            useMonet = monetMode == "MONET"
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
+    ProvideSystemAccessibility {
+        ProvideAdaptiveLayout(overrideHingeGeometry = overrideHingeGeometry) {
+            val accessibility = LocalAccessibilityCapabilities.current
+            val adaptive = LocalAdaptiveLayoutSpec.current
+            val rootView = LocalView.current
+            ProvideAppLocale(selectedLanguage = selectedLanguage) {
+                val activeLayoutDirection = LocalLayoutDirection.current
+                key(activeLayoutDirection) {
+                    WadaTheme(
+                        wadaCombination = selectedCombination,
+                        darkTheme = useDarkTheme,
+                        useMonet = monetMode == "MONET"
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                        ) {
                 when (launchStage) {
                     LaunchStage.ASK_WINDOW -> {
                         val previewHexes = recreatablePalettes
@@ -216,7 +238,9 @@ fun MainScreen(
                         onBackToAsk = {
                             launchStage = LaunchStage.ASK_WINDOW
                         },
-                        selectedLanguage = selectedLanguage
+                        selectedLanguage = selectedLanguage,
+                        favoritePaletteIds = favoritePaletteIds,
+                        onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) }
                     )
                 }
 
@@ -236,57 +260,130 @@ fun MainScreen(
                             launchStage = LaunchStage.ASK_WINDOW
                         },
                         startInListView = true,
-                        selectedLanguage = selectedLanguage
+                        selectedLanguage = selectedLanguage,
+                        favoritePaletteIds = favoritePaletteIds,
+                        onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) }
                     )
                 }
 
                 LaunchStage.NORMAL_APP -> {
-                    // Animated crossfade between the 4 modular screens, padded below system status bar
-                    AnimatedContent(
-                        targetState = activeTab,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                            .padding(top = 24.dp),
-                        label = "screen_crossfade"
-                    ) { tab ->
-                        when (tab) {
-                            0 -> OutfitCanvasScreen(
-                                viewModel = viewModel,
-                                onNavigateToCloset = { activeTab = 1 },
-                                onNavigateToDigitizer = { activeTab = 2 },
-                                onOpenHiddenPaletteMode = { showHiddenSimplePaletteMode = true }
-                            )
-                            1 -> WardrobeClosetScreen(
-                                viewModel = viewModel,
-                                onNavigateToDigitizer = { activeTab = 2 }
-                            )
-                            2 -> DigitizerStudioScreen(
-                                viewModel = viewModel,
-                                onDigitizeSuccess = { activeTab = 0 }
-                            )
-                            3 -> SettingsScreen(
-                                viewModel = viewModel,
-                                onOpenLanguageSelector = { showLanguageSelector = true }
-                            )
-                        }
+                    val useNavigationRail = adaptive.navigationType == AdaptiveNavigationType.NAVIGATION_RAIL
+                    val contentTopInsets = if (useNavigationRail) {
+                        WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                            .only(WindowInsetsSides.Top + WindowInsetsSides.End)
+                    } else {
+                        WindowInsets.statusBars.union(WindowInsets.displayCutout)
                     }
 
-                    // Truly floating bottom navigation bar: floats naturally above app content with zero white container
-                    ExpressiveBottomBar(
-                        selectedTab = activeTab,
-                        onTabSelected = { activeTab = it },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
+                    if (useNavigationRail) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            ExpressiveNavigationRail(
+                                selectedTab = activeTab,
+                                onTabSelected = { activeTab = it }
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                AnimatedContent(
+                                    targetState = activeTab,
+                                    transitionSpec = {
+                                        if (accessibility.isReducedMotionEnabled) {
+                                            EnterTransition.None togetherWith ExitTransition.None
+                                        } else {
+                                            fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .windowInsetsPadding(contentTopInsets)
+                                        .padding(top = 16.dp),
+                                    label = "screen_crossfade"
+                                ) { tab ->
+                                    when (tab) {
+                                        0 -> OutfitCanvasScreen(
+                                            viewModel = viewModel,
+                                            onNavigateToCloset = { activeTab = 1 },
+                                            onNavigateToDigitizer = { activeTab = 2 },
+                                            onOpenHiddenPaletteMode = { showHiddenSimplePaletteMode = true },
+                                            onBrowseAllPalettes = { launchStage = LaunchStage.ALL_PALETTES }
+                                        )
+                                        1 -> WardrobeClosetScreen(
+                                            viewModel = viewModel,
+                                            onNavigateToDigitizer = { activeTab = 2 }
+                                        )
+                                        2 -> DigitizerStudioScreen(
+                                            viewModel = viewModel,
+                                            onDigitizeSuccess = { activeTab = 0 }
+                                        )
+                                        3 -> SettingsScreen(
+                                            viewModel = viewModel,
+                                            onOpenLanguageSelector = { showLanguageSelector = true }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Animated crossfade between the 4 modular screens, padded below system status bar
+                        AnimatedContent(
+                            targetState = activeTab,
+                            transitionSpec = {
+                                if (accessibility.isReducedMotionEnabled) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .windowInsetsPadding(contentTopInsets)
+                                .padding(top = 24.dp),
+                            label = "screen_crossfade"
+                        ) { tab ->
+                            when (tab) {
+                                0 -> OutfitCanvasScreen(
+                                    viewModel = viewModel,
+                                    onNavigateToCloset = { activeTab = 1 },
+                                    onNavigateToDigitizer = { activeTab = 2 },
+                                    onOpenHiddenPaletteMode = { showHiddenSimplePaletteMode = true },
+                                    onBrowseAllPalettes = { launchStage = LaunchStage.ALL_PALETTES }
+                                )
+                                1 -> WardrobeClosetScreen(
+                                    viewModel = viewModel,
+                                    onNavigateToDigitizer = { activeTab = 2 }
+                                )
+                                2 -> DigitizerStudioScreen(
+                                    viewModel = viewModel,
+                                    onDigitizeSuccess = { activeTab = 0 }
+                                )
+                                3 -> SettingsScreen(
+                                    viewModel = viewModel,
+                                    onOpenLanguageSelector = { showLanguageSelector = true }
+                                )
+                            }
+                        }
+
+                        // Truly floating bottom navigation bar: floats naturally above app content with zero white container
+                        ExpressiveBottomBar(
+                            selectedTab = activeTab,
+                            onTabSelected = { activeTab = it },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
 
                     // Preserved Hidden Simple Palette Mode Easter Egg: unlocked via 7 taps on Looks icon
                     AnimatedVisibility(
                         visible = showHiddenSimplePaletteMode,
-                        enter = fadeIn(tween(260)) + slideInVertically(tween(300)) { it / 6 },
-                        exit = fadeOut(tween(200)) + slideOutVertically(tween(240)) { it / 6 }
+                        enter = accessibleEnterTransition(
+                            accessibility.isReducedMotionEnabled,
+                            fadeIn(tween(260)) + slideInVertically(tween(300)) { it / 6 }
+                        ),
+                        exit = accessibleExitTransition(
+                            accessibility.isReducedMotionEnabled,
+                            fadeOut(tween(200)) + slideOutVertically(tween(240)) { it / 6 }
+                        )
                     ) {
                         HiddenSimplePaletteScreen(
                             combinations = wadaCombinations,
@@ -297,7 +394,9 @@ fun MainScreen(
                             },
                             onExit = { showHiddenSimplePaletteMode = false },
                             startInListView = false,
-                            selectedLanguage = selectedLanguage
+                            selectedLanguage = selectedLanguage,
+                            favoritePaletteIds = favoritePaletteIds,
+                            onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) }
                         )
                     }
                 }
@@ -306,19 +405,33 @@ fun MainScreen(
                 // Full-screen searchable Language Selector overlay
                 AnimatedVisibility(
                     visible = showLanguageSelector,
-                    enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 8 },
-                    exit = fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 8 }
-                ) {
-                    LanguageSelectorScreen(
-                        selectedLanguage = selectedLanguage,
-                        onSelectLanguage = { lang ->
-                            viewModel.setAppLanguage(lang)
-                            showLanguageSelector = false
-                        },
-                        onBack = { showLanguageSelector = false }
+                    enter = accessibleEnterTransition(
+                        accessibility.isReducedMotionEnabled,
+                        fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 8 }
+                    ),
+                    exit = accessibleExitTransition(
+                        accessibility.isReducedMotionEnabled,
+                        fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 8 }
                     )
+                ) {
+                        LanguageSelectorScreen(
+                            selectedLanguage = selectedLanguage,
+                            onSelectLanguage = { lang ->
+                                viewModel.setAppLanguage(lang)
+                                showLanguageSelector = false
+                                SystemAccessibilityBridge.announce(
+                                    rootView,
+                                    context.getString(R.string.a11y_announce_language_changed, lang.nativeName)
+                                )
+                            },
+                            onBack = { showLanguageSelector = false }
+                        )
+                    }
                 }
             }
         }
     }
 }
+}
+}
+

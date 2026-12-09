@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,45 +23,78 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.RotateLeft
-import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.RotateLeft
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.ClothingItem
 import com.example.data.WadaColor
+import com.example.ui.components.DaltonizerSwatchPatternOverlay
+import com.example.ui.components.NonMirroredPhysicalIcon
+import com.example.ui.components.computeSliderFractionFromPointerX
+import com.example.ui.components.computeSliderThumbOffsetPx
 import com.example.ui.theme.WadaShapes
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.SupportedLanguage
+import com.example.util.SystemAccessibilityBridge
+import com.example.util.TraditionalWadaColor
 import com.example.util.WadaColorLocalizer
 import com.example.util.WadaColorRegistry
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +116,8 @@ fun EditGarmentDialog(
     selectedLanguage: SupportedLanguage = SupportedLanguage.EN
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val accessibility = LocalAccessibilityCapabilities.current
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -164,6 +200,29 @@ fun EditGarmentDialog(
         isHexError = false
     }
 
+    // Helper to sample a normalized (0..1) pixel coordinate for both touch and TalkBack custom actions
+    fun sampleNormalized(normX: Float, normY: Float, announceResult: Boolean = false) {
+        val bmp = previewBitmap ?: return
+        val clampedX = normX.coerceIn(0f, 1f)
+        val clampedY = normY.coerceIn(0f, 1f)
+        val px = (clampedX * bmp.width.toFloat()).toInt().coerceIn(0, bmp.width - 1)
+        val py = (clampedY * bmp.height.toFloat()).toInt().coerceIn(0, bmp.height - 1)
+
+        val pixel = bmp.getPixel(px, py)
+        val alpha = (pixel ushr 24) and 0xFF
+        if (alpha > 16) {
+            sampleNormalizedPoint = Offset(clampedX, clampedY)
+            applyPickedPixel(pixel)
+            if (announceResult) {
+                val pickedHex = ColorUtils.toHexString(Color(pixel))
+                SystemAccessibilityBridge.announce(
+                    view,
+                    context.getString(R.string.a11y_eyedropper_sampled, pickedHex)
+                )
+            }
+        }
+    }
+
     // Helper to sample a pixel under a tap/drag point inside the ContentScale.Fit image box
     fun sampleColorAt(offset: Offset) {
         val bmp = previewBitmap ?: return
@@ -181,15 +240,7 @@ fun EditGarmentDialog(
 
         val normX = ((offset.x - left) / renderedW).coerceIn(0f, 1f)
         val normY = ((offset.y - top) / renderedH).coerceIn(0f, 1f)
-        val px = (normX * bmpW).toInt().coerceIn(0, bmp.width - 1)
-        val py = (normY * bmpH).toInt().coerceIn(0, bmp.height - 1)
-
-        val pixel = bmp.getPixel(px, py)
-        val alpha = (pixel ushr 24) and 0xFF
-        if (alpha > 16) {
-            sampleNormalizedPoint = Offset(normX, normY)
-            applyPickedPixel(pixel)
-        }
+        sampleNormalized(normX, normY)
     }
 
     // Helper to rotate preview by -90 or +90 degrees with M3 Expressive spring physics
@@ -199,16 +250,28 @@ fun EditGarmentDialog(
             if (deltaDegrees > 0) Offset(1f - pt.y, pt.x) else Offset(pt.y, 1f - pt.x)
         }
         coroutineScope.launch {
-            rotationSpringDelta.snapTo(-deltaDegrees.toFloat())
-            rotationSpringDelta.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
+            if (accessibility.isReducedMotionEnabled) {
+                rotationSpringDelta.snapTo(0f)
+            } else {
+                rotationSpringDelta.snapTo(-deltaDegrees.toFloat())
+                rotationSpringDelta.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
                 )
-            )
+            }
         }
     }
+
+    val dialogSurfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val dialogBorderColor = ColorUtils.ensureHighContrastBorderColor(
+        surfaceColor = dialogSurfaceColor,
+        preferredColor = MaterialTheme.colorScheme.outlineVariant,
+        highContrastEnabled = accessibility.isHighContrastActive,
+        defaultAlpha = 0.45f
+    )
 
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
@@ -216,9 +279,9 @@ fun EditGarmentDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = dialogSurfaceColor,
             tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, dialogBorderColor),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 24.dp)
@@ -245,7 +308,8 @@ fun EditGarmentDialog(
                             text = stringResource(R.string.edit_garment_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() }
                         )
                         Surface(
                             shape = CircleShape,
@@ -264,16 +328,23 @@ fun EditGarmentDialog(
                     IconButton(
                         onClick = { if (!isSaving) onDismiss() },
                         modifier = Modifier
-                            .size(40.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                            .minimumInteractiveComponentSize()
                             .testTag("edit_garment_close_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.cd_dismiss),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.cd_dismiss),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
@@ -300,109 +371,147 @@ fun EditGarmentDialog(
                     } else {
                         val imageBitmap = remember(activePreview) { activePreview.asImageBitmap() }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(210.dp)
-                            .clip(WadaShapes.SwatchSquircle)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                            .border(
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                WadaShapes.SwatchSquircle
-                            )
-                            .onSizeChanged { imageBoxSize = it }
-                            .pointerInput(activePreview, imageBoxSize) {
-                                detectTapGestures { offset ->
-                                    focusManager.clearFocus()
-                                    sampleColorAt(offset)
-                                }
-                            }
-                            .pointerInput(activePreview, imageBoxSize) {
-                                detectDragGestures(
-                                    onDragStart = { offset ->
+                    val outerLayoutDirection = LocalLayoutDirection.current
+                    val eyedropperDesc = stringResource(R.string.a11y_eyedropper_desc)
+                    val sampleCenterLabel = stringResource(R.string.a11y_eyedropper_sample_center)
+                    val sampleTopLabel = stringResource(R.string.a11y_eyedropper_sample_top)
+                    val sampleBottomLabel = stringResource(R.string.a11y_eyedropper_sample_bottom)
+
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(210.dp)
+                                .clip(WadaShapes.SwatchSquircle)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                .border(
+                                    BorderStroke(
+                                        if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                                        ColorUtils.ensureHighContrastBorderColor(
+                                            MaterialTheme.colorScheme.surfaceContainerLowest,
+                                            MaterialTheme.colorScheme.outlineVariant,
+                                            accessibility.isHighContrastActive,
+                                            defaultAlpha = 0.5f
+                                        )
+                                    ),
+                                    WadaShapes.SwatchSquircle
+                                )
+                                .onSizeChanged { imageBoxSize = it }
+                                .pointerInput(activePreview, imageBoxSize) {
+                                    detectTapGestures { offset ->
                                         focusManager.clearFocus()
                                         sampleColorAt(offset)
-                                    },
-                                    onDrag = { change, _ ->
-                                        change.consume()
-                                        sampleColorAt(change.position)
                                     }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            bitmap = imageBitmap,
-                            contentDescription = stringResource(R.string.cd_garment_picture_preview),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    rotationZ = rotationSpringDelta.value
                                 }
-                        )
-
-                        // Eyedropper Reticle on tapped garment spot
-                        val norm = sampleNormalizedPoint
-                        if (norm != null && imageBoxSize.width > 0 && imageBoxSize.height > 0) {
-                            val bmpW = activePreview.width.toFloat()
-                            val bmpH = activePreview.height.toFloat()
-                            val boxW = imageBoxSize.width.toFloat()
-                            val boxH = imageBoxSize.height.toFloat()
-                            val scale = minOf(boxW / bmpW, boxH / bmpH)
-                            val renderedW = bmpW * scale
-                            val renderedH = bmpH * scale
-                            val left = (boxW - renderedW) / 2f
-                            val top = (boxH - renderedH) / 2f
-
-                            val reticleRadiusPx = with(density) { 14.dp.toPx() }
-                            val xPx = (left + norm.x * renderedW - reticleRadiusPx).roundToInt()
-                            val yPx = (top + norm.y * renderedH - reticleRadiusPx).roundToInt()
-
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .offset { IntOffset(xPx, yPx) }
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(currentColor)
-                                    .border(BorderStroke(2.5.dp, Color.White), CircleShape)
-                                    .border(BorderStroke(1.dp, Color.Black.copy(alpha = 0.45f)), CircleShape)
-                            )
-                        }
-
-                        // Subtle Eyedropper Pill Hint
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 8.dp)
+                                .pointerInput(activePreview, imageBoxSize) {
+                                    detectDragGestures(
+                                        onDragStart = { offset ->
+                                            focusManager.clearFocus()
+                                            sampleColorAt(offset)
+                                        },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            sampleColorAt(change.position)
+                                        }
+                                    )
+                                }
+                                .focusable()
+                                .semantics {
+                                    contentDescription = eyedropperDesc
+                                    customActions = listOf(
+                                        CustomAccessibilityAction(sampleCenterLabel) {
+                                            sampleNormalized(0.5f, 0.5f, announceResult = true)
+                                            true
+                                        },
+                                        CustomAccessibilityAction(sampleTopLabel) {
+                                            sampleNormalized(0.5f, 0.25f, announceResult = true)
+                                            true
+                                        },
+                                        CustomAccessibilityAction(sampleBottomLabel) {
+                                            sampleNormalized(0.5f, 0.75f, announceResult = true)
+                                            true
+                                        }
+                                    )
+                                }
+                                .testTag("edit_garment_photo_preview_box"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Colorize,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(13.dp)
+                            Image(
+                                bitmap = imageBitmap,
+                                contentDescription = stringResource(R.string.cd_garment_picture_preview),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        rotationZ = rotationSpringDelta.value
+                                    }
+                            )
+
+                            // Eyedropper Reticle pinned to physical top-left bitmap coordinates in LTR & RTL
+                            val norm = sampleNormalizedPoint
+                            if (norm != null && imageBoxSize.width > 0 && imageBoxSize.height > 0) {
+                                val bmpW = activePreview.width.toFloat()
+                                val bmpH = activePreview.height.toFloat()
+                                val boxW = imageBoxSize.width.toFloat()
+                                val boxH = imageBoxSize.height.toFloat()
+                                val scale = minOf(boxW / bmpW, boxH / bmpH)
+                                val renderedW = bmpW * scale
+                                val renderedH = bmpH * scale
+                                val left = (boxW - renderedW) / 2f
+                                val top = (boxH - renderedH) / 2f
+
+                                val reticleRadiusPx = with(density) { 14.dp.toPx() }
+                                val xPx = (left + norm.x * renderedW - reticleRadiusPx).roundToInt()
+                                val yPx = (top + norm.y * renderedH - reticleRadiusPx).roundToInt()
+
+                                Box(
+                                    modifier = Modifier
+                                        .align(AbsoluteAlignment.TopLeft)
+                                        .absoluteOffset { IntOffset(xPx, yPx) }
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(currentColor)
+                                        .border(BorderStroke(2.5.dp, Color.White), CircleShape)
+                                        .border(BorderStroke(1.dp, Color.Black.copy(alpha = 0.45f)), CircleShape)
+                                        .testTag("edit_garment_eyedropper_reticle")
                                 )
-                                Text(
-                                    text = stringResource(R.string.edit_garment_sample_hint),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                            }
+
+                            // Restore outer RTL/LTR layout direction inside the localized hint pill
+                            CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Colorize,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.edit_garment_sample_hint),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Picture Rotation Controls Row (all fully rounded pill buttons)
+                    // Picture Rotation Controls Row (physical rotation icons never mirror in RTL)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -416,8 +525,9 @@ fun EditGarmentDialog(
                                 .heightIn(min = 40.dp)
                                 .testTag("edit_garment_rotate_left_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.RotateLeft,
+                            @Suppress("DEPRECATION")
+                            NonMirroredPhysicalIcon(
+                                imageVector = Icons.Filled.RotateLeft,
                                 contentDescription = stringResource(R.string.cd_rotate_left),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -425,11 +535,20 @@ fun EditGarmentDialog(
                             Text(stringResource(R.string.edit_garment_rotate_left), style = MaterialTheme.typography.labelMedium)
                         }
 
+                        val angleStateDesc = stringResource(
+                            R.string.a11y_rotation_angle_state,
+                            AppLocaleManager.formatInteger(rotationDegrees, selectedLanguage)
+                        )
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                            modifier = Modifier.testTag("edit_garment_angle_badge")
+                            modifier = Modifier
+                                .semantics {
+                                    stateDescription = angleStateDesc
+                                    liveRegion = LiveRegionMode.Polite
+                                }
+                                .testTag("edit_garment_angle_badge")
                         ) {
                             Text(
                                 text = AppLocaleManager.ltrIsolate(
@@ -456,8 +575,9 @@ fun EditGarmentDialog(
                         ) {
                             Text(stringResource(R.string.edit_garment_rotate_right), style = MaterialTheme.typography.labelMedium)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.RotateRight,
+                            @Suppress("DEPRECATION")
+                            NonMirroredPhysicalIcon(
+                                imageVector = Icons.Filled.RotateRight,
                                 contentDescription = stringResource(R.string.cd_rotate_right),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -479,12 +599,18 @@ fun EditGarmentDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Original vs New Color Comparison Bar
+                val compBorderColor = ColorUtils.ensureHighContrastBorderColor(
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    accessibility.isHighContrastActive,
+                    defaultAlpha = 1f
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                         .clip(CircleShape)
-                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape)
+                        .border(BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, compBorderColor), CircleShape)
                 ) {
                     val origTextCol = ColorUtils.getContrastingTextColor(initialColor)
                     val newTextCol = ColorUtils.getContrastingTextColor(currentColor)
@@ -496,6 +622,7 @@ fun EditGarmentDialog(
                             .background(initialColor),
                         contentAlignment = Alignment.Center
                     ) {
+                        DaltonizerSwatchPatternOverlay(hexColor = item.hexColor)
                         Text(
                             text = stringResource(
                                 R.string.edit_garment_was_hex,
@@ -514,6 +641,7 @@ fun EditGarmentDialog(
                             .background(currentColor),
                         contentAlignment = Alignment.Center
                     ) {
+                        DaltonizerSwatchPatternOverlay(hexColor = currentHex)
                         Text(
                             text = AppLocaleManager.ltrIsolate(currentHex),
                             style = MaterialTheme.typography.labelLarge,
@@ -526,11 +654,24 @@ fun EditGarmentDialog(
                 // Live Closest Traditional Wada Pigment Badge
                 closestWadaColor?.let { trad ->
                     Spacer(modifier = Modifier.height(8.dp))
+                    val swatchSpokenDesc = remember(trad, selectedLanguage, accessibility.isColorCorrectionEnabled, context) {
+                        AccessibilityDescriptionBuilder.describeSwatch(
+                            context = context,
+                            hex = trad.hex,
+                            traditional = trad,
+                            language = selectedLanguage,
+                            includeFamily = accessibility.isColorCorrectionEnabled
+                        )
+                    }
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = swatchSpokenDesc
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -539,17 +680,19 @@ fun EditGarmentDialog(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(10.dp)
+                                    .size(12.dp)
                                     .clip(CircleShape)
                                     .background(ColorUtils.parseSafeColor(trad.hex))
                                     .border(BorderStroke(0.5.dp, Color.White.copy(alpha = 0.6f)), CircleShape)
-                            )
+                            ) {
+                                DaltonizerSwatchPatternOverlay(hexColor = trad.hex)
+                            }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(
                                     R.string.edit_garment_closest_wada,
-                                    trad.wadaName,
-                                    trad.japaneseKanji
+                                    AppLocaleManager.isolateForLocale(trad.wadaName, selectedLanguage),
+                                    AppLocaleManager.formatBidiMixedLtrSegment(trad.japaneseKanji, selectedLanguage)
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -578,6 +721,7 @@ fun EditGarmentDialog(
                         Color.Red
                     ),
                     thumbColor = Color.hsv(hue.coerceIn(0f, 360f), 1f, 1f),
+                    closestWada = closestWadaColor,
                     onFractionChange = { f ->
                         hue = (f * 360f).coerceIn(0f, 360f)
                         hexInput = ColorUtils.toHexString(Color.hsv(hue, saturation, value))
@@ -595,6 +739,7 @@ fun EditGarmentDialog(
                         Color.hsv(hue.coerceIn(0f, 360f), 1f, value.coerceIn(0f, 1f))
                     ),
                     thumbColor = currentColor,
+                    closestWada = closestWadaColor,
                     onFractionChange = { f ->
                         saturation = f.coerceIn(0f, 1f)
                         hexInput = ColorUtils.toHexString(Color.hsv(hue, saturation, value))
@@ -612,6 +757,7 @@ fun EditGarmentDialog(
                         Color.hsv(hue.coerceIn(0f, 360f), saturation.coerceIn(0f, 1f), 1f)
                     ),
                     thumbColor = currentColor,
+                    closestWada = closestWadaColor,
                     onFractionChange = { f ->
                         value = f.coerceIn(0f, 1f)
                         hexInput = ColorUtils.toHexString(Color.hsv(hue, saturation, value))
@@ -649,6 +795,7 @@ fun EditGarmentDialog(
                         }
                     },
                     label = { Text(stringResource(R.string.edit_garment_hex_label)) },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                     singleLine = true,
                     isError = isHexError,
                     supportingText = if (isHexError) {
@@ -713,6 +860,7 @@ fun EditGarmentDialog(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 54.dp)
+                            .semantics { selected = isLightSelected }
                             .testTag("edit_garment_thermal_light_btn")
                     ) {
                         Icon(
@@ -766,6 +914,7 @@ fun EditGarmentDialog(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 54.dp)
+                            .semantics { selected = isWarmSelected }
                             .testTag("edit_garment_thermal_warm_btn")
                     ) {
                         Icon(
@@ -847,7 +996,8 @@ fun EditGarmentDialog(
 }
 
 /**
- * Interactive HSV gradient slider with a 48dp accessible touch target and smooth drag/tap response.
+ * Interactive HSV gradient slider with a 48dp accessible touch target, smooth drag/tap response,
+ * and direction-aware RTL/LTR gradient, pointer mapping, and thumb offset geometry.
  */
 @Composable
 private fun HsvGradientSlider(
@@ -856,8 +1006,20 @@ private fun HsvGradientSlider(
     fraction: Float,
     gradientColors: List<Color>,
     thumbColor: Color,
+    closestWada: TraditionalWadaColor? = null,
     onFractionChange: (Float) -> Unit
 ) {
+    val context = LocalContext.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var isFocused by remember { mutableStateOf(false) }
+    val clampedFraction = fraction.coerceIn(0f, 1f)
+    val sliderSummary = AccessibilityDescriptionBuilder.describeHsvSlider(
+        context = context,
+        sliderLabel = label,
+        valueText = valueText,
+        closestWada = closestWada
+    )
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -884,19 +1046,68 @@ private fun HsvGradientSlider(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .onSizeChanged { trackWidthPx = it.width.coerceAtLeast(1) }
-                .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        onFractionChange((offset.x / trackWidthPx.toFloat()).coerceIn(0f, 1f))
+                .clip(CircleShape)
+                .then(
+                    if (isFocused) {
+                        Modifier.border(
+                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                            CircleShape
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+                .onFocusChanged { isFocused = it.isFocused }
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val forwardStep = if (isRtl) -0.02f else 0.02f
+                    val delta = when (keyEvent.key) {
+                        Key.DirectionRight -> forwardStep
+                        Key.DirectionLeft -> -forwardStep
+                        Key.DirectionUp -> 0.05f
+                        Key.DirectionDown -> -0.05f
+                        Key.PageUp -> 0.10f
+                        Key.PageDown -> -0.10f
+                        else -> null
+                    }
+                    if (delta != null) {
+                        onFractionChange((clampedFraction + delta).coerceIn(0f, 1f))
+                        true
+                    } else {
+                        false
                     }
                 }
-                .pointerInput(Unit) {
+                .semantics(mergeDescendants = true) {
+                    contentDescription = label
+                    stateDescription = sliderSummary
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = clampedFraction,
+                        range = 0f..1f
+                    )
+                    setProgress { target ->
+                        onFractionChange(target.coerceIn(0f, 1f))
+                        true
+                    }
+                }
+                .onSizeChanged { trackWidthPx = it.width.coerceAtLeast(1) }
+                .pointerInput(isRtl) {
+                    detectTapGestures { offset ->
+                        onFractionChange(
+                            computeSliderFractionFromPointerX(offset.x, trackWidthPx.toFloat(), isRtl)
+                        )
+                    }
+                }
+                .pointerInput(isRtl) {
                     detectHorizontalDragGestures { change, _ ->
                         change.consume()
-                        onFractionChange((change.position.x / trackWidthPx.toFloat()).coerceIn(0f, 1f))
+                        onFractionChange(
+                            computeSliderFractionFromPointerX(change.position.x, trackWidthPx.toFloat(), isRtl)
+                        )
                     }
-                },
-            contentAlignment = Alignment.CenterStart
+                }
+                .testTag("hsv_slider_$label"),
+            contentAlignment = AbsoluteAlignment.CenterLeft
         ) {
             // Gradient Pill Track
             Canvas(
@@ -909,19 +1120,25 @@ private fun HsvGradientSlider(
                         CircleShape
                     )
             ) {
-                drawRect(brush = Brush.horizontalGradient(colors = gradientColors))
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = gradientColors,
+                        startX = if (isRtl) size.width else 0f,
+                        endX = if (isRtl) 0f else size.width
+                    )
+                )
             }
 
-            // Draggable Thumb
+            // Draggable Thumb (absoluteOffset always shifts in physical pixels from left edge)
             val thumbDiameter = 24.dp
             val thumbOffsetPx = with(LocalDensity.current) {
                 val usableWidth = (trackWidthPx.toFloat() - thumbDiameter.toPx()).coerceAtLeast(0f)
-                (fraction.coerceIn(0f, 1f) * usableWidth).roundToInt()
+                computeSliderThumbOffsetPx(fraction, usableWidth, isRtl)
             }
 
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(thumbOffsetPx, 0) }
+                    .absoluteOffset { IntOffset(thumbOffsetPx, 0) }
                     .size(thumbDiameter)
                     .clip(CircleShape)
                     .background(thumbColor)

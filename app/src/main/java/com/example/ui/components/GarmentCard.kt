@@ -38,6 +38,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -46,10 +51,14 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.data.ClothingItem
 import com.example.ui.theme.WadaShapes
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorLocalizer
+import com.example.util.accessibleSpring
+import com.example.util.accessibleTween
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
@@ -93,37 +102,59 @@ fun GarmentCard(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val accessibility = LocalAccessibilityCapabilities.current
     val garmentColor = ColorUtils.parseSafeColor(item.hexColor)
     val textColor = ColorUtils.getContrastingTextColor(garmentColor)
     val localizedCategory = remember(item.category, selectedLanguage, context) {
         WadaColorLocalizer.localizedCategory(context, item.category)
     }
+    val spokenCardDescription = remember(item, traditionalColor, isSelected, selectedLanguage, context) {
+        AccessibilityDescriptionBuilder.describeGarmentCard(
+            context = context,
+            item = item,
+            traditional = traditionalColor,
+            isSelected = isSelected,
+            language = selectedLanguage
+        )
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    // Spring physics for press-scale
+    // Spring physics for press-scale (snaps under OS reduced motion)
     val targetScale = when {
-        isPressed -> 0.94f
-        isSelected -> 1.02f
+        isPressed && !accessibility.isReducedMotionEnabled -> 0.94f
+        isSelected && !accessibility.isReducedMotionEnabled -> 1.02f
         else -> 1.0f
     }
 
     val scale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = spring(
+        animationSpec = accessibleSpring(
+            reducedMotion = accessibility.isReducedMotionEnabled,
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
         ),
         label = "garment_spring_scale"
     )
 
+    val cardBgColor = if (isSelected) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
     val borderColor by animateColorAsState(
         targetValue = if (isSelected) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            ColorUtils.ensureHighContrastBorderColor(
+                surfaceColor = cardBgColor,
+                preferredColor = MaterialTheme.colorScheme.outlineVariant,
+                highContrastEnabled = accessibility.isHighContrastActive,
+                defaultAlpha = 0.5f
+            )
         },
+        animationSpec = accessibleTween(accessibility.isReducedMotionEnabled, 200),
         label = "garment_border_color"
     )
 
@@ -131,10 +162,37 @@ fun GarmentCard(
     val coroutineScope = rememberCoroutineScope()
     val dragOffsetX = remember { Animatable(0f) }
 
+    val actionSelectLabel = stringResource(R.string.a11y_action_select_garment)
+    val actionFavLabel = stringResource(
+        if (item.isFavorite) R.string.a11y_action_remove_favorite else R.string.a11y_action_toggle_favorite
+    )
+    val actionDeleteLabel = stringResource(R.string.a11y_action_delete_garment)
+    val actionEditLabel = stringResource(R.string.a11y_action_edit_garment)
+    val cardCustomActions = remember(
+        item.id,
+        item.isFavorite,
+        onDeleteClick != null,
+        onLongClick != null,
+        actionSelectLabel,
+        actionFavLabel,
+        actionDeleteLabel,
+        actionEditLabel
+    ) {
+        buildList {
+            add(CustomAccessibilityAction(actionSelectLabel) { onClick(); true })
+            add(CustomAccessibilityAction(actionFavLabel) { onToggleFavorite(item); true })
+            if (onDeleteClick != null) {
+                add(CustomAccessibilityAction(actionDeleteLabel) { onDeleteClick(); true })
+            }
+            if (onLongClick != null) {
+                add(CustomAccessibilityAction(actionEditLabel) { onLongClick(); true })
+            }
+        }
+    }
+
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .testTag("garment_card_${item.id}"),
+            .fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
         // Background swipe affordance indicator
@@ -155,7 +213,7 @@ fun GarmentCard(
                         }
                     )
                     .padding(horizontal = 16.dp),
-                contentAlignment = if (isSwipingRight) Alignment.CenterStart else Alignment.CenterEnd
+                contentAlignment = if (isSwipingRight) androidx.compose.ui.AbsoluteAlignment.CenterLeft else androidx.compose.ui.AbsoluteAlignment.CenterRight
             ) {
                 if (isSwipingRight) {
                     Icon(
@@ -182,7 +240,7 @@ fun GarmentCard(
         // Foreground Card with spring gesture and press state
         Card(
             modifier = Modifier
-                .offset { IntOffset(dragOffsetX.value.roundToInt(), 0) }
+                .absoluteOffset { IntOffset(dragOffsetX.value.roundToInt(), 0) }
                 .scale(scale)
                 .fillMaxWidth()
                 .pointerInput(item.id) {
@@ -197,7 +255,8 @@ fun GarmentCard(
                                 }
                                 dragOffsetX.animateTo(
                                     0f,
-                                    animationSpec = spring(
+                                    animationSpec = accessibleSpring(
+                                        reducedMotion = accessibility.isReducedMotionEnabled,
                                         dampingRatio = Spring.DampingRatioMediumBouncy,
                                         stiffness = Spring.StiffnessMediumLow
                                     )
@@ -208,7 +267,10 @@ fun GarmentCard(
                             coroutineScope.launch {
                                 dragOffsetX.animateTo(
                                     0f,
-                                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+                                    animationSpec = accessibleSpring(
+                                        reducedMotion = accessibility.isReducedMotionEnabled,
+                                        dampingRatio = Spring.DampingRatioMediumBouncy
+                                    )
                                 )
                             }
                         },
@@ -233,16 +295,16 @@ fun GarmentCard(
                         }
                     } else null,
                     onLongClickLabel = if (onLongClick != null) stringResource(R.string.cd_edit_color_rotation) else null
-                ),
-            shape = WadaShapes.OutfitPieceShape,
-            colors = CardDefaults.cardColors(
-                containerColor = if (isSelected) {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainer
+                )
+                .semantics {
+                    contentDescription = spokenCardDescription
+                    selected = isSelected
+                    customActions = cardCustomActions
                 }
-            ),
-            border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, borderColor),
+                .testTag("garment_card_${item.id}"),
+            shape = WadaShapes.OutfitPieceShape,
+            colors = CardDefaults.cardColors(containerColor = cardBgColor),
+            border = BorderStroke(if (isSelected) 2.5.dp else if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, borderColor),
             elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 6.dp else 1.5.dp)
         ) {
             Column(modifier = Modifier.padding(10.dp)) {
@@ -280,6 +342,7 @@ fun GarmentCard(
                                     .border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f)), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
+                                DaltonizerSwatchPatternOverlay(hexColor = item.hexColor)
                                 Icon(
                                     imageVector = Icons.Outlined.Checkroom,
                                     contentDescription = null,
@@ -290,43 +353,55 @@ fun GarmentCard(
                         }
                     }
 
-                    // Favorite button in top-right corner
+                    // Favorite button in top-right corner (48dp touch target, 36dp visual circle)
                     IconButton(
                         onClick = { onToggleFavorite(item) },
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(36.dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape)
+                            .minimumInteractiveComponentSize()
                             .testTag("favorite_button_${item.id}")
                     ) {
-                        Icon(
-                            imageVector = if (item.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = stringResource(
-                                if (item.isFavorite) R.string.cd_favorited else R.string.cd_favorite
-                            ),
-                            tint = if (item.isFavorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (item.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                contentDescription = stringResource(
+                                    if (item.isFavorite) R.string.cd_favorited else R.string.cd_favorite
+                                ),
+                                tint = if (item.isFavorite) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
 
-                    // Delete button in top-left corner if deletion provided
+                    // Delete button in top-left corner if deletion provided (48dp touch target, 36dp visual circle)
                     if (onDeleteClick != null) {
                         IconButton(
                             onClick = onDeleteClick,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .padding(4.dp)
-                                .size(36.dp)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), CircleShape)
+                                .minimumInteractiveComponentSize()
                                 .testTag("delete_button_${item.id}")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = stringResource(R.string.cd_delete_garment),
-                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.cd_delete_garment),
+                                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
 
@@ -403,7 +478,9 @@ fun GarmentCard(
                                 .clip(CircleShape)
                                 .background(garmentColor)
                                 .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), CircleShape)
-                        )
+                        ) {
+                            DaltonizerSwatchPatternOverlay(hexColor = item.hexColor)
+                        }
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = AppLocaleManager.ltrIsolate(item.hexColor.uppercase()),
@@ -448,7 +525,10 @@ fun GarmentCard(
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "${trad.wadaName} • ${trad.japaneseKanji}",
+                                    text = AppLocaleManager.formatBidiSeparated(
+                                        parts = listOf(trad.wadaName, trad.japaneseKanji),
+                                        language = selectedLanguage
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,

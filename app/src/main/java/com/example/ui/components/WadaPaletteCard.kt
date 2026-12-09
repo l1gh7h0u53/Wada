@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +23,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,10 +35,13 @@ import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import com.example.ui.theme.WadaShapes
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorLocalizer
+import com.example.util.accessibleTween
 
 /**
  * WadaPaletteCard renders a historical color combination from Sanzo Wada's dictionary.
@@ -47,39 +57,81 @@ fun WadaPaletteCard(
     onSelect: () -> Unit,
     wadaColors: List<WadaColor> = emptyList(),
     selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
     val formattedNumber = remember(combination.id, selectedLanguage) {
         AppLocaleManager.ltrIsolate(AppLocaleManager.formatInteger(combination.id, selectedLanguage))
     }
     val localizedName = remember(combination, wadaColors, selectedLanguage, context) {
         WadaColorLocalizer.localizedCombinationName(combination, wadaColors, selectedLanguage, context)
     }
+    val spokenPaletteDesc = remember(
+        combination,
+        wadaColors,
+        selectedLanguage,
+        isSelected,
+        accessibility.isColorCorrectionEnabled,
+        context
+    ) {
+        AccessibilityDescriptionBuilder.describePaletteCard(
+            context = context,
+            combination = combination,
+            wadaColors = wadaColors,
+            language = selectedLanguage,
+            isSelected = isSelected,
+            includeColorFamilies = accessibility.isColorCorrectionEnabled
+        )
+    }
 
+    val cardContainer = if (isSelected) {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
     val borderColor by animateColorAsState(
         targetValue = if (isSelected) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            ColorUtils.ensureHighContrastBorderColor(
+                surfaceColor = cardContainer,
+                preferredColor = MaterialTheme.colorScheme.outlineVariant,
+                highContrastEnabled = accessibility.isHighContrastActive,
+                defaultAlpha = 0.4f
+            )
         },
+        animationSpec = accessibleTween(accessibility.isReducedMotionEnabled, 200),
         label = "palette_border"
+    )
+
+    val bookmarkActionLabel = stringResource(
+        if (isFavorite) R.string.a11y_action_unbookmark_palette else R.string.a11y_action_bookmark_palette
     )
 
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clickable(onClick = onSelect)
+            .semantics(mergeDescendants = onToggleFavorite == null) {
+                selected = isSelected
+                contentDescription = spokenPaletteDesc
+                if (onToggleFavorite != null) {
+                    customActions = listOf(
+                        CustomAccessibilityAction(bookmarkActionLabel) {
+                            onToggleFavorite()
+                            true
+                        }
+                    )
+                }
+            }
             .testTag("wada_combo_card_${combination.id}"),
         shape = WadaShapes.OutfitPieceShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.surfaceContainerHighest
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            }
-        ),
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+        colors = CardDefaults.cardColors(containerColor = cardContainer),
+        border = BorderStroke(if (isSelected) 2.dp else if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 4.dp else 1.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -116,20 +168,43 @@ fun WadaPaletteCard(
                     )
                 }
 
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = stringResource(R.string.cd_active_combination),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (onToggleFavorite != null) {
+                        IconButton(
+                            onClick = onToggleFavorite,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("wada_combo_favorite_btn_${combination.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = stringResource(
+                                    if (isFavorite) R.string.cd_bookmarked_palette else R.string.cd_bookmark_palette
+                                ),
+                                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = stringResource(R.string.cd_active_combination),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -144,7 +219,7 @@ fun WadaPaletteCard(
                     .clip(RoundedCornerShape(12.dp)),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                combination.colors.forEachIndexed { idx, hex ->
+                combination.colors.forEachIndexed { _, hex ->
                     val color = ColorUtils.parseSafeColor(hex)
                     val textColor = ColorUtils.getContrastingTextColor(color)
 
@@ -153,13 +228,24 @@ fun WadaPaletteCard(
                             .weight(1f)
                             .fillMaxHeight()
                             .background(color)
-                            .border(BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.1f))),
+                            .border(
+                                BorderStroke(
+                                    if (accessibility.isHighContrastActive) 1.dp else 0.5.dp,
+                                    ColorUtils.ensureHighContrastBorderColor(
+                                        surfaceColor = color,
+                                        preferredColor = Color.Black,
+                                        highContrastEnabled = accessibility.isHighContrastActive,
+                                        defaultAlpha = 0.1f
+                                    )
+                                )
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
+                        DaltonizerSwatchPatternOverlay(hexColor = hex)
                         Text(
                             text = AppLocaleManager.ltrIsolate(hex.removePrefix("#").uppercase()),
                             style = MaterialTheme.typography.labelSmall,
-                            color = textColor.copy(alpha = 0.85f),
+                            color = textColor.copy(alpha = if (accessibility.isHighContrastActive) 1f else 0.85f),
                             fontWeight = FontWeight.Bold
                         )
                     }

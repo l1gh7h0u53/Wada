@@ -198,12 +198,27 @@ object PaletteExportHelper {
             textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
         }
 
-        val formattedId = AppLocaleManager.formatInteger(combination.id, language)
-        val formattedPart = AppLocaleManager.formatInteger(combination.part, language)
-        val localizedName = WadaColorLocalizer.localizedCombinationName(combination, wadaColors, language, context)
-        val headerTag = context?.getString(R.string.export_png_header_tag) ?: "SANZO WADA • HAISHOKU SŌKAN"
-        val paletteHeading = context?.getString(R.string.export_png_palette_number, formattedId, formattedPart)
-            ?: "NO. $formattedId • PART $formattedPart"
+        val formattedId = AppLocaleManager.formatBidiMixedLtrSegment(
+            AppLocaleManager.formatInteger(combination.id, language),
+            language
+        )
+        val formattedPart = AppLocaleManager.formatBidiMixedLtrSegment(
+            AppLocaleManager.formatInteger(combination.part, language),
+            language
+        )
+        val localizedName = AppLocaleManager.isolateForLocale(
+            WadaColorLocalizer.localizedCombinationName(combination, wadaColors, language, context),
+            language
+        )
+        val headerTag = AppLocaleManager.isolateForLocale(
+            context?.getString(R.string.export_png_header_tag) ?: "SANZO WADA • HAISHOKU SŌKAN",
+            language
+        )
+        val paletteHeading = AppLocaleManager.isolateForLocale(
+            context?.getString(R.string.export_png_palette_number, formattedId, formattedPart)
+                ?: "NO. $formattedId • PART $formattedPart",
+            language
+        )
         val headerX = if (isRtl) (width - 80f) else 80f
 
         canvas.drawText(headerTag, headerX, 120f, tagPaint)
@@ -264,19 +279,28 @@ object PaletteExportHelper {
 
             val textY = top + (itemHeight / 2) + 10f
             val nameText = if (traditional.japaneseKanji.isNotBlank()) {
-                "${traditional.wadaName} • ${traditional.japaneseKanji} (${traditional.japaneseRomaji})"
+                val safeWadaName = AppLocaleManager.isolateForLocale(traditional.wadaName, language)
+                val safeKanjiRomaji = AppLocaleManager.formatBidiMixedLtrSegment(
+                    "${traditional.japaneseKanji} (${traditional.japaneseRomaji})",
+                    language
+                )
+                AppLocaleManager.formatBidiSeparated(
+                    parts = listOf(safeWadaName, safeKanjiRomaji),
+                    language = language
+                )
             } else {
-                traditional.wadaName
+                AppLocaleManager.isolateForLocale(traditional.wadaName, language)
             }
             val hexText = hex.uppercase()
-            val hexWidth = hexPaint.measureText(hexText)
+            val isolatedHex = AppLocaleManager.formatBidiMixedLtrSegment(hexText, language)
+            val hexWidth = hexPaint.measureText(isolatedHex)
 
             if (isRtl) {
                 canvas.drawText(nameText, width - 120f, textY, swatchTextPaint)
-                canvas.drawText(hexText, 120f, textY, hexPaint)
+                canvas.drawText(isolatedHex, 120f, textY, hexPaint)
             } else {
                 canvas.drawText(nameText, 120f, textY, swatchTextPaint)
-                canvas.drawText(hexText, width - 120f - hexWidth, textY, hexPaint)
+                canvas.drawText(isolatedHex, width - 120f - hexWidth, textY, hexPaint)
             }
         }
 

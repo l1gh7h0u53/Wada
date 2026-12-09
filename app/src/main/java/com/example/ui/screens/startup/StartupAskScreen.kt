@@ -34,16 +34,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.AdaptiveTwoPaneLayout
+import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.theme.buildWadaText
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
+import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.SupportedLanguage
+import com.example.util.accessibleSpring
 
 /**
  * Full-screen Material 3 Expressive Startup Ask Window shown on app launch
@@ -65,15 +75,20 @@ fun StartupAskScreen(
     onChooseCloset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val entranceScale = remember { Animatable(0.95f) }
-    LaunchedEffect(Unit) {
-        entranceScale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow
+    val accessibility = LocalAccessibilityCapabilities.current
+    val entranceScale = remember { Animatable(if (accessibility.isReducedMotionEnabled) 1f else 0.95f) }
+    LaunchedEffect(accessibility.isReducedMotionEnabled) {
+        if (accessibility.isReducedMotionEnabled) {
+            entranceScale.snapTo(1f)
+        } else {
+            entranceScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessLow
+                )
             )
-        )
+        }
     }
 
     val colorScheme = MaterialTheme.colorScheme
@@ -84,6 +99,8 @@ fun StartupAskScreen(
             colorScheme.primaryContainer.copy(alpha = 0.25f)
         )
     )
+
+    val adaptive = LocalAdaptiveLayoutSpec.current
 
     Surface(
         modifier = modifier
@@ -100,13 +117,12 @@ fun StartupAskScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 560.dp)
+                    .widthIn(max = adaptive.contentMaxWidthDp)
                     .align(Alignment.Center)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 14.dp)
-                    .scale(entranceScale.value),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = adaptive.horizontalPaddingDp, vertical = 14.dp)
+                    .scale(entranceScale.value)
+                    .semantics { isTraversalGroup = true },
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Top Bar: Brand Pill + Pill-Shaped Language Selector
                 Row(
@@ -117,7 +133,15 @@ fun StartupAskScreen(
                     Surface(
                         shape = CircleShape,
                         color = colorScheme.secondaryContainer,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        border = BorderStroke(
+                            if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                            ColorUtils.ensureHighContrastBorderColor(
+                                colorScheme.secondaryContainer,
+                                colorScheme.outlineVariant,
+                                accessibility.isHighContrastActive,
+                                0.45f
+                            )
+                        )
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -150,14 +174,25 @@ fun StartupAskScreen(
                     Surface(
                         shape = CircleShape,
                         color = colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        border = BorderStroke(
+                            if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                            ColorUtils.ensureHighContrastBorderColor(
+                                colorScheme.surfaceContainerHigh,
+                                colorScheme.outlineVariant,
+                                accessibility.isHighContrastActive,
+                                0.55f
+                            )
+                        ),
                         tonalElevation = 2.dp,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .minimumInteractiveComponentSize()
                             .clip(CircleShape)
                             .clickable(onClick = onOpenLanguageSelector)
-                            .semantics { contentDescription = languageButtonCd }
+                            .semantics {
+                                contentDescription = languageButtonCd
+                                traversalIndex = 0f
+                            }
                             .testTag("startup_language_pill_button")
                     ) {
                         Row(
@@ -195,158 +230,227 @@ fun StartupAskScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Center Hero Prompt + Fully Rounded Pill Options
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Playful Palette Swatch Preview Pill (always at least 2 distinct Wada colors)
-                    val displayPreviewHexes = remember(previewPaletteHexes) {
-                        val unique = previewPaletteHexes
-                            .map { it.trim().uppercase() }
-                            .filter { it.isNotBlank() }
-                            .distinct()
-                        when {
-                            unique.size >= 2 -> unique.take(4)
-                            unique.size == 1 -> {
-                                val complement = listOf("#1D2A44", "#E5BFB1", "#4E6D53")
-                                    .first { !it.equals(unique.first(), ignoreCase = true) }
-                                listOf(unique.first(), complement)
-                            }
-                            else -> listOf("#1D2A44", "#E5BFB1", "#4E6D53")
+                // Shared Preview Swatches + Hero Copy
+                val displayPreviewHexes = remember(previewPaletteHexes) {
+                    val unique = previewPaletteHexes
+                        .map { it.trim().uppercase() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                    when {
+                        unique.size >= 2 -> unique.take(4)
+                        unique.size == 1 -> {
+                            val complement = listOf("#1D2A44", "#E5BFB1", "#4E6D53")
+                                .first { !it.equals(unique.first(), ignoreCase = true) }
+                            listOf(unique.first(), complement)
                         }
+                        else -> listOf("#1D2A44", "#E5BFB1", "#4E6D53")
                     }
+                }
+                val previewContrastDesc = AccessibilityDescriptionBuilder.describeContrastPair(
+                    androidx.compose.ui.platform.LocalContext.current,
+                    displayPreviewHexes
+                )
 
+                val heroHeaderBlock: @Composable () -> Unit = {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                            border = BorderStroke(
+                                if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                                ColorUtils.ensureHighContrastBorderColor(
+                                    colorScheme.surfaceContainerHigh,
+                                    colorScheme.outlineVariant,
+                                    accessibility.isHighContrastActive,
+                                    0.45f
+                                )
+                            ),
+                            modifier = Modifier
+                                .padding(bottom = 12.dp)
+                                .semantics {
+                                    contentDescription = previewContrastDesc
+                                }
+                                .testTag("startup_ask_palette_preview")
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                displayPreviewHexes.forEachIndexed { index, hex ->
+                                    val parsed = ColorUtils.parseSafeColor(hex)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(parsed)
+                                            .border(BorderStroke(1.5.dp, colorScheme.background), CircleShape)
+                                            .testTag("startup_ask_preview_dot_$index")
+                                    ) {
+                                        DaltonizerSwatchPatternOverlay(hexColor = hex)
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = buildWadaText(stringResource(R.string.startup_title)),
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colorScheme.onBackground,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.semantics { heading() }
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = stringResource(R.string.startup_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                    }
+                }
+
+                val paletteBadge = if (recreatablePaletteCount > 0) {
+                    stringResource(
+                        R.string.startup_badge_ready,
+                        AppLocaleManager.formatInteger(recreatablePaletteCount, selectedLanguage)
+                    )
+                } else {
+                    stringResource(R.string.startup_badge_needs_closet)
+                }
+                val allCount = if (totalPaletteCount > 0) totalPaletteCount else 348
+                val closetBadge = if (closetItemCount == 0) {
+                    stringResource(R.string.startup_badge_start_fresh)
+                } else {
+                    stringResource(
+                        R.string.startup_badge_items_count,
+                        AppLocaleManager.formatInteger(closetItemCount, selectedLanguage)
+                    )
+                }
+
+                val choicesBlock: @Composable () -> Unit = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        ExpressiveStartupPillChoice(
+                            title = stringResource(R.string.startup_palettes_title),
+                            subtitle = stringResource(R.string.startup_palettes_subtitle),
+                            badgeText = paletteBadge,
+                            icon = Icons.Filled.Palette,
+                            containerColor = colorScheme.primaryContainer,
+                            contentColor = colorScheme.onPrimaryContainer,
+                            iconContainerColor = colorScheme.primary,
+                            iconTint = colorScheme.onPrimary,
+                            onClick = onChoosePalettes,
+                            modifier = Modifier.testTag("startup_ask_palettes_button")
+                        )
+                        ExpressiveStartupPillChoice(
+                            title = stringResource(R.string.startup_all_palettes_title),
+                            subtitle = stringResource(R.string.startup_all_palettes_subtitle),
+                            badgeText = stringResource(
+                                R.string.startup_badge_palettes_count,
+                                AppLocaleManager.formatInteger(allCount, selectedLanguage)
+                            ),
+                            icon = Icons.Filled.Style,
+                            containerColor = colorScheme.tertiaryContainer,
+                            contentColor = colorScheme.onTertiaryContainer,
+                            iconContainerColor = colorScheme.tertiary,
+                            iconTint = colorScheme.onTertiary,
+                            onClick = onChooseAllPalettes,
+                            modifier = Modifier.testTag("startup_ask_all_palettes_button")
+                        )
+                        ExpressiveStartupPillChoice(
+                            title = stringResource(R.string.startup_closet_title),
+                            subtitle = stringResource(R.string.startup_closet_subtitle),
+                            badgeText = closetBadge,
+                            icon = Icons.Filled.Checkroom,
+                            containerColor = colorScheme.secondaryContainer,
+                            contentColor = colorScheme.onSecondaryContainer,
+                            iconContainerColor = colorScheme.secondary,
+                            iconTint = colorScheme.onSecondary,
+                            onClick = onChooseCloset,
+                            modifier = Modifier.testTag("startup_ask_closet_button")
+                        )
+                    }
+                }
+
+                val bottomHintPill: @Composable () -> Unit = {
                     Surface(
                         shape = CircleShape,
-                        color = colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .padding(bottom = 12.dp)
-                            .testTag("startup_ask_palette_preview")
+                        color = colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
+                        border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        Text(
+                            text = stringResource(R.string.startup_bottom_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                AdaptiveTwoPaneLayout(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    startPaneWeight = 0.44f,
+                    allowTabletopSplit = true,
+                    singlePaneContent = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            displayPreviewHexes.forEachIndexed { index, hex ->
-                                val parsed = com.example.util.ColorUtils.parseSafeColor(hex)
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(parsed)
-                                        .border(BorderStroke(1.5.dp, colorScheme.background), CircleShape)
-                                        .testTag("startup_ask_preview_dot_$index")
-                                )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                heroHeaderBlock()
+                                Spacer(modifier = Modifier.height(16.dp))
+                                choicesBlock()
                             }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            bottomHintPill()
+                        }
+                    },
+                    startPane = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            heroHeaderBlock()
+                            Spacer(modifier = Modifier.height(18.dp))
+                            bottomHintPill()
+                        }
+                    },
+                    endPane = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            choicesBlock()
                         }
                     }
-
-                    Text(
-                        text = buildWadaText(stringResource(R.string.startup_title)),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colorScheme.onBackground,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.startup_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Option 1: Look at Palettes (Closet-recreatable feature)
-                    val paletteBadge = if (recreatablePaletteCount > 0) {
-                        stringResource(
-                            R.string.startup_badge_ready,
-                            AppLocaleManager.formatInteger(recreatablePaletteCount, selectedLanguage)
-                        )
-                    } else {
-                        stringResource(R.string.startup_badge_needs_closet)
-                    }
-                    ExpressiveStartupPillChoice(
-                        title = stringResource(R.string.startup_palettes_title),
-                        subtitle = stringResource(R.string.startup_palettes_subtitle),
-                        badgeText = paletteBadge,
-                        icon = Icons.Filled.Palette,
-                        containerColor = colorScheme.primaryContainer,
-                        contentColor = colorScheme.onPrimaryContainer,
-                        iconContainerColor = colorScheme.primary,
-                        iconTint = colorScheme.onPrimary,
-                        onClick = onChoosePalettes,
-                        modifier = Modifier.testTag("startup_ask_palettes_button")
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Option 2: Show All Palettes (Full Sanzo Wada Collection)
-                    val allCount = if (totalPaletteCount > 0) totalPaletteCount else 348
-                    ExpressiveStartupPillChoice(
-                        title = stringResource(R.string.startup_all_palettes_title),
-                        subtitle = stringResource(R.string.startup_all_palettes_subtitle),
-                        badgeText = stringResource(
-                            R.string.startup_badge_palettes_count,
-                            AppLocaleManager.formatInteger(allCount, selectedLanguage)
-                        ),
-                        icon = Icons.Filled.Style,
-                        containerColor = colorScheme.tertiaryContainer,
-                        contentColor = colorScheme.onTertiaryContainer,
-                        iconContainerColor = colorScheme.tertiary,
-                        iconTint = colorScheme.onTertiary,
-                        onClick = onChooseAllPalettes,
-                        modifier = Modifier.testTag("startup_ask_all_palettes_button")
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Option 3: Add / Open Closet (Normal App View with hidden Easter Egg)
-                    val closetBadge = if (closetItemCount == 0) {
-                        stringResource(R.string.startup_badge_start_fresh)
-                    } else {
-                        stringResource(
-                            R.string.startup_badge_items_count,
-                            AppLocaleManager.formatInteger(closetItemCount, selectedLanguage)
-                        )
-                    }
-                    ExpressiveStartupPillChoice(
-                        title = stringResource(R.string.startup_closet_title),
-                        subtitle = stringResource(R.string.startup_closet_subtitle),
-                        badgeText = closetBadge,
-                        icon = Icons.Filled.Checkroom,
-                        containerColor = colorScheme.secondaryContainer,
-                        contentColor = colorScheme.onSecondaryContainer,
-                        iconContainerColor = colorScheme.secondary,
-                        iconTint = colorScheme.onSecondary,
-                        onClick = onChooseCloset,
-                        modifier = Modifier.testTag("startup_ask_closet_button")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Subtle Bottom Pill Hint
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
-                    border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f))
-                ) {
-                    Text(
-                        text = stringResource(R.string.startup_bottom_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
+                )
             }
         }
     }
@@ -365,21 +469,30 @@ private fun ExpressiveStartupPillChoice(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accessibility = LocalAccessibilityCapabilities.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(
+        animationSpec = accessibleSpring(
+            reducedMotion = accessibility.isReducedMotionEnabled,
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "startup_choice_spring"
     )
 
+    val borderColor = ColorUtils.ensureHighContrastBorderColor(
+        surfaceColor = containerColor,
+        preferredColor = contentColor,
+        highContrastEnabled = accessibility.isHighContrastActive,
+        defaultAlpha = 0.16f
+    )
+
     Surface(
         shape = CircleShape,
         color = containerColor,
-        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.16f)),
+        border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, borderColor),
         tonalElevation = 4.dp,
         shadowElevation = 2.dp,
         modifier = modifier

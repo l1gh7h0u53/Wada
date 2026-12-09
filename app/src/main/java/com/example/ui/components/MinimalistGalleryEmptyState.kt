@@ -21,11 +21,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.WadaShapes
+import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 
 /**
  * Minimalist Gallery Empty State Component.
@@ -47,15 +51,25 @@ fun MinimalistGalleryEmptyState(
     onSecondaryClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val accessibility = LocalAccessibilityCapabilities.current
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
     Card(
         modifier = modifier
             .fillMaxWidth()
             .testTag("minimalist_gallery_empty_state"),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
+            containerColor = surfaceColor
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        border = BorderStroke(
+            if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+            ColorUtils.ensureHighContrastBorderColor(
+                surfaceColor = surfaceColor,
+                preferredColor = MaterialTheme.colorScheme.outlineVariant,
+                highContrastEnabled = accessibility.isHighContrastActive,
+                defaultAlpha = 0.45f
+            )
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -133,7 +147,8 @@ fun MinimalistGalleryEmptyState(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() }
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

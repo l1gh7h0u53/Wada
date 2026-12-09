@@ -167,7 +167,7 @@ object WadaColorLocalizer {
             byHex[hex.trim().uppercase()]?.wadaName
                 ?: WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, language, context).wadaName
         }
-        return names.joinToString(" • ")
+        return AppLocaleManager.formatBidiSeparated(names, language)
     }
 
     fun localizedCategory(context: Context, canonicalCategory: String): String {

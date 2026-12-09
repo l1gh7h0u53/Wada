@@ -342,7 +342,10 @@ object WeatherOutfitAdvisor {
         val windAddOn = if (weather.windSpeedKmh >= 22.0 && conditionAddOn.isEmpty()) {
             " " + context.getString(
                 R.string.weather_advice_windy,
-                AppLocaleManager.formatInteger(weather.windSpeedKmh.roundToInt(), language)
+                AppLocaleManager.formatBidiMixedLtrSegment(
+                    AppLocaleManager.formatInteger(weather.windSpeedKmh.roundToInt(), language),
+                    language
+                )
             )
         } else ""
         return (base + conditionAddOn + windAddOn).trim()
@@ -403,7 +406,10 @@ object WeatherOutfitAdvisor {
                 }
             }
         }
-        return "$groupLabel • $weatherTag"
+        return AppLocaleManager.formatBidiSeparated(
+            parts = listOf(groupLabel, weatherTag),
+            language = language
+        )
     }
 
     /**

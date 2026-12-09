@@ -38,9 +38,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.accessibleSpring
+import com.example.util.accessibleTween
 
 /**
  * Data model representing a navigation tab item in the Expressive Bottom Bar.
@@ -71,6 +79,7 @@ fun ExpressiveBottomBar(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accessibility = LocalAccessibilityCapabilities.current
     val items = listOf(
         ExpressiveNavItem(
             title = stringResource(R.string.nav_match),
@@ -106,6 +115,14 @@ fun ExpressiveBottomBar(
             .padding(start = 20.dp, end = 20.dp, bottom = 26.dp, top = 6.dp),
         contentAlignment = Alignment.Center
     ) {
+        val barContainer = MaterialTheme.colorScheme.surfaceContainer
+        val barBorderColor = ColorUtils.ensureHighContrastBorderColor(
+            surfaceColor = barContainer,
+            preferredColor = MaterialTheme.colorScheme.outlineVariant,
+            highContrastEnabled = accessibility.isHighContrastActive,
+            defaultAlpha = 0.45f
+        )
+
         Surface(
             modifier = Modifier
                 .widthIn(max = 380.dp)
@@ -117,24 +134,26 @@ fun ExpressiveBottomBar(
                     spotColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.2f)
                 ),
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            color = barContainer,
+            border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, barBorderColor),
             tonalElevation = 3.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .semantics { isTraversalGroup = true },
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
             items.forEachIndexed { index, item ->
                 val isSelected = selectedTab == index
 
-                // M3 Expressive spring physics for scale on selection
+                // M3 Expressive spring physics for scale on selection (snaps under OS reduced motion)
                 val scale by animateFloatAsState(
                     targetValue = if (isSelected) 1.05f else 1.0f,
-                    animationSpec = spring(
+                    animationSpec = accessibleSpring(
+                        reducedMotion = accessibility.isReducedMotionEnabled,
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMediumLow
                     ),
@@ -144,7 +163,8 @@ fun ExpressiveBottomBar(
                 // Active indicator pill width animated with spring physics
                 val indicatorWidth by animateDpAsState(
                     targetValue = if (isSelected) 56.dp else 36.dp,
-                    animationSpec = spring(
+                    animationSpec = accessibleSpring(
+                        reducedMotion = accessibility.isReducedMotionEnabled,
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMediumLow
                     ),
@@ -157,7 +177,11 @@ fun ExpressiveBottomBar(
                     } else {
                         Color.Transparent
                     },
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    animationSpec = accessibleSpring(
+                        reducedMotion = accessibility.isReducedMotionEnabled,
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
                     label = "indicator_bg_${item.title}"
                 )
 
@@ -167,6 +191,7 @@ fun ExpressiveBottomBar(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
+                    animationSpec = accessibleTween(accessibility.isReducedMotionEnabled, 180),
                     label = "icon_color_${item.title}"
                 )
 
@@ -176,6 +201,7 @@ fun ExpressiveBottomBar(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
+                    animationSpec = accessibleTween(accessibility.isReducedMotionEnabled, 180),
                     label = "label_color_${item.title}"
                 )
 
@@ -192,6 +218,10 @@ fun ExpressiveBottomBar(
                             role = Role.Tab,
                             onClick = { onTabSelected(index) }
                         )
+                        .semantics {
+                            selected = isSelected
+                            traversalIndex = index.toFloat()
+                        }
                         .padding(vertical = 4.dp)
                         .testTag(item.testTag),
                     horizontalAlignment = Alignment.CenterHorizontally,

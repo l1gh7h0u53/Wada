@@ -145,3 +145,36 @@ val Typography = Typography(
         letterSpacing = 0.5.sp
     )
 )
+
+/**
+ * Scales the Material 3 Expressive typography hierarchy proportionally for Tablet & Foldable
+ * smallest widths while keeping dense small labels slightly damped to prevent awkward wrapping.
+ */
+fun scaledTypography(base: Typography, scale: Float): Typography {
+    if (scale == 1f) return base
+    val clamped = scale.coerceIn(0.95f, 1.24f)
+    val labelScale = 1f + (clamped - 1f) * 0.55f
+
+    fun TextStyle.scaledBy(factor: Float): TextStyle = copy(
+        fontSize = (fontSize.value * factor).sp,
+        lineHeight = (lineHeight.value * factor).sp
+    )
+
+    return base.copy(
+        displayLarge = base.displayLarge.scaledBy(clamped),
+        displayMedium = base.displayMedium.scaledBy(clamped),
+        displaySmall = base.displaySmall.scaledBy(clamped),
+        headlineLarge = base.headlineLarge.scaledBy(clamped),
+        headlineMedium = base.headlineMedium.scaledBy(clamped),
+        headlineSmall = base.headlineSmall.scaledBy(clamped),
+        titleLarge = base.titleLarge.scaledBy(clamped),
+        titleMedium = base.titleMedium.scaledBy(clamped),
+        titleSmall = base.titleSmall.scaledBy(labelScale),
+        bodyLarge = base.bodyLarge.scaledBy(clamped),
+        bodyMedium = base.bodyMedium.scaledBy(clamped),
+        bodySmall = base.bodySmall.scaledBy(labelScale),
+        labelLarge = base.labelLarge.scaledBy(labelScale),
+        labelMedium = base.labelMedium.scaledBy(labelScale),
+        labelSmall = base.labelSmall.scaledBy(labelScale)
+    )
+}

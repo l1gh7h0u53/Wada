@@ -572,4 +572,147 @@ class ExampleUnitTest {
     assertEquals("紺", jaDetails.japaneseKanji)
     assertNotEquals("Deep Indigo", jaDetails.wadaName)
   }
+
+  @Test
+  fun bidiIsolation_wrapsMixedRtlRunsSafelyAndKeepsLtrClean() {
+    val ltr = com.example.util.AppLocaleManager.ltrIsolate("#1D2A44")
+    assertEquals("\u2066#1D2A44\u2069", ltr)
+
+    val rtl = com.example.util.AppLocaleManager.rtlIsolate("نيلي")
+    assertEquals("\u2067نيلي\u2069", rtl)
+
+    val fsi = com.example.util.AppLocaleManager.firstStrongIsolate("Kon • 紺")
+    assertEquals("\u2068Kon • 紺\u2069", fsi)
+
+    // Exact plain output preserved for LTR Japanese/English
+    assertEquals(
+      "Kon • 紺",
+      com.example.util.AppLocaleManager.formatBidiSeparated(
+        listOf("Kon", "紺"),
+        com.example.util.SupportedLanguage.JA
+      )
+    )
+
+    // Both segments isolated for RTL Arabic/Persian
+    assertEquals(
+      "\u2068نيلي عميق\u2069 • \u2068紺\u2069",
+      com.example.util.AppLocaleManager.formatBidiSeparated(
+        listOf("نيلي عميق", "紺"),
+        com.example.util.SupportedLanguage.AR
+      )
+    )
+
+    // Pure JVM safety fallback never crashes
+    val wrapped = com.example.util.AppLocaleManager.formatWithSystemBidiFormatter(
+      "21°C / 70°F",
+      com.example.util.SupportedLanguage.AR
+    )
+    assertTrue(wrapped.contains("21°C / 70°F"))
+  }
+
+  @Test
+  fun directionalCanvasMath_reversesSegmentsSlidersAndGaugeSweepInRtl() {
+    val ltrSegments = com.example.ui.components.computePaletteBarSegments(
+      colorCount = 3,
+      totalWidth = 300f,
+      isRtl = false,
+      overlapPx = 0f
+    )
+    assertEquals(0f, ltrSegments[0].left, 0.01f)
+    assertEquals(200f, ltrSegments[2].left, 0.01f)
+
+    val rtlSegments = com.example.ui.components.computePaletteBarSegments(
+      colorCount = 3,
+      totalWidth = 300f,
+      isRtl = true,
+      overlapPx = 0f
+    )
+    assertEquals(200f, rtlSegments[0].left, 0.01f)
+    assertEquals(100f, rtlSegments[1].left, 0.01f)
+    assertEquals(0f, rtlSegments[2].left, 0.01f)
+
+    // Slider progress: physical right = 1f in LTR, physical right = 0f in RTL
+    assertEquals(1f, com.example.ui.components.computeSliderFractionFromPointerX(300f, 300f, isRtl = false), 0.001f)
+    assertEquals(0f, com.example.ui.components.computeSliderFractionFromPointerX(300f, 300f, isRtl = true), 0.001f)
+    assertEquals(1f, com.example.ui.components.computeSliderFractionFromPointerX(0f, 300f, isRtl = true), 0.001f)
+
+    assertEquals(150, com.example.ui.components.computeSliderThumbOffsetPx(0.75f, 200f, isRtl = false))
+    assertEquals(50, com.example.ui.components.computeSliderThumbOffsetPx(0.75f, 200f, isRtl = true))
+
+    // Circular gauge sweep: clockwise in LTR (+), counter-clockwise in RTL (-)
+    assertEquals(180f, com.example.ui.components.computeGaugeSweepAngle(0.5f, isRtl = false), 0.01f)
+    assertEquals(-180f, com.example.ui.components.computeGaugeSweepAngle(0.5f, isRtl = true), 0.01f)
+  }
+
+  @Test
+  fun systemAccessibilityBridge_mapsDaltonizerAndReducedMotionFlagsAccurately() {
+    assertEquals(
+      com.example.util.DaltonizerMode.OFF,
+      com.example.util.SystemAccessibilityBridge.mapDaltonizerMode(enabled = false, rawMode = 12)
+    )
+    assertEquals(
+      com.example.util.DaltonizerMode.MONOCHROMACY,
+      com.example.util.SystemAccessibilityBridge.mapDaltonizerMode(enabled = true, rawMode = 0)
+    )
+    assertEquals(
+      com.example.util.DaltonizerMode.PROTANOMALY,
+      com.example.util.SystemAccessibilityBridge.mapDaltonizerMode(enabled = true, rawMode = 11)
+    )
+    assertEquals(
+      com.example.util.DaltonizerMode.DEUTERANOMALY,
+      com.example.util.SystemAccessibilityBridge.mapDaltonizerMode(enabled = true, rawMode = 12)
+    )
+    assertEquals(
+      com.example.util.DaltonizerMode.TRITANOMALY,
+      com.example.util.SystemAccessibilityBridge.mapDaltonizerMode(enabled = true, rawMode = 13)
+    )
+
+    assertFalse(com.example.util.SystemAccessibilityBridge.isMotionReducedFromScales(1f, 1f))
+    assertTrue(com.example.util.SystemAccessibilityBridge.isMotionReducedFromScales(0f, 1f))
+    assertTrue(com.example.util.SystemAccessibilityBridge.isMotionReducedFromScales(1f, 0f))
+  }
+
+  @Test
+  fun colorUtils_accessibilityContrastToneAndHighContrastSchemeWorkProperly() {
+    val lightPaper = androidx.compose.ui.graphics.Color(0xFFFBF8F2)
+    val darkInk = androidx.compose.ui.graphics.Color(0xFF191614)
+    val midOlive = androidx.compose.ui.graphics.Color(0xFF8C9E7A)
+
+    assertEquals(com.example.util.ColorUtils.LuminanceTone.LIGHT, com.example.util.ColorUtils.classifyTone(lightPaper))
+    assertEquals(com.example.util.ColorUtils.LuminanceTone.DARK, com.example.util.ColorUtils.classifyTone(darkInk))
+    assertEquals(com.example.util.ColorUtils.LuminanceTone.MEDIUM, com.example.util.ColorUtils.classifyTone(midOlive))
+
+    assertTrue(com.example.util.ColorUtils.contrastRatio(lightPaper, darkInk) >= 15.0)
+    assertEquals(1.0, com.example.util.ColorUtils.contrastRatio(midOlive, midOlive), 0.001)
+
+    // Under high-contrast mode, a low-contrast outline escalates to contrasting charcoal/white
+    val faintGray = androidx.compose.ui.graphics.Color(0xFFEAE4DC)
+    val normalBorder = com.example.util.ColorUtils.ensureHighContrastBorderColor(
+      surfaceColor = lightPaper,
+      preferredColor = faintGray,
+      highContrastEnabled = false,
+      defaultAlpha = 0.45f
+    )
+    assertEquals(0.45f, normalBorder.alpha, 0.01f)
+
+    val highContrastBorder = com.example.util.ColorUtils.ensureHighContrastBorderColor(
+      surfaceColor = lightPaper,
+      preferredColor = faintGray,
+      highContrastEnabled = true,
+      defaultAlpha = 0.45f
+    )
+    assertTrue(com.example.util.ColorUtils.contrastRatio(highContrastBorder, lightPaper) >= 7.0)
+
+    val hcLight = com.example.util.ColorUtils.highContrastColorScheme(
+      androidx.compose.material3.lightColorScheme(),
+      darkTheme = false
+    )
+    assertEquals(androidx.compose.ui.graphics.Color(0xFF000000), hcLight.onSurface)
+
+    val hcDark = com.example.util.ColorUtils.highContrastColorScheme(
+      androidx.compose.material3.darkColorScheme(),
+      darkTheme = true
+    )
+    assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), hcDark.onSurface)
+  }
 }

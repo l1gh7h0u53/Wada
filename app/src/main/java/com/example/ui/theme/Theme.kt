@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.WadaCombination
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 
 /**
  * Baseline Light Color Scheme for Wada - Washi Editorial.
@@ -91,8 +93,7 @@ private val BaselineDarkColorScheme = darkColorScheme(
 
 /**
  * WadaTheme applies Material 3 Expressive styling with dynamic Sanzo Wada
- * palette integration. When a user selects a historic color combination,
- * primary and secondary brand accents harmonize dynamically with the selected palette.
+ * palette integration and silent Android OS high-contrast adaptation.
  */
 @Composable
 fun WadaTheme(
@@ -102,19 +103,31 @@ fun WadaTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
 
-    // Monet dynamic wallpaper color scheme vs Standard curated baseline palette
-    val colorScheme = remember(darkTheme, useMonet) {
-        if (useMonet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    // Monet dynamic wallpaper color scheme vs Standard curated baseline palette,
+    // augmented invisibly when Android OS high-contrast settings are active.
+    val colorScheme = remember(darkTheme, useMonet, accessibility.isHighContrastActive) {
+        val baseScheme = if (useMonet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
             if (darkTheme) BaselineDarkColorScheme else BaselineLightColorScheme
         }
+        if (accessibility.isHighContrastActive) {
+            ColorUtils.highContrastColorScheme(baseScheme, darkTheme)
+        } else {
+            baseScheme
+        }
+    }
+
+    val adaptive = LocalAdaptiveLayoutSpec.current
+    val adaptiveTypography = remember(adaptive.typographyScale) {
+        scaledTypography(Typography, adaptive.typographyScale)
     }
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = adaptiveTypography,
         shapes = ExpressiveShapes,
         content = content
     )

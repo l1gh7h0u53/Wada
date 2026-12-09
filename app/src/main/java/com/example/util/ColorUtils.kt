@@ -1,6 +1,7 @@
 package com.example.util
 
 import android.content.Context
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.example.R
@@ -16,6 +17,12 @@ import kotlin.math.roundToInt
  * safely without crashing the application.
  */
 object ColorUtils {
+
+    enum class LuminanceTone {
+        LIGHT,
+        MEDIUM,
+        DARK
+    }
 
     /**
      * Safely parse a hex color string into a Jetpack Compose Color.
@@ -70,6 +77,29 @@ object ColorUtils {
     }
 
     /**
+     * Classifies perceptual brightness into Light, Medium, or Dark for screen-reader summaries.
+     */
+    fun classifyTone(color: Color): LuminanceTone {
+        val lum = color.luminance()
+        return when {
+            lum > 0.55f -> LuminanceTone.LIGHT
+            lum < 0.18f -> LuminanceTone.DARK
+            else -> LuminanceTone.MEDIUM
+        }
+    }
+
+    /**
+     * Computes standard W3C WCAG 2.1 contrast ratio between two opaque colors (1.0 .. 21.0).
+     */
+    fun contrastRatio(foreground: Color, background: Color): Double {
+        val l1 = foreground.luminance().toDouble()
+        val l2 = background.luminance().toDouble()
+        val brighter = max(l1, l2)
+        val darker = min(l1, l2)
+        return (brighter + 0.05) / (darker + 0.05)
+    }
+
+    /**
      * Returns a high-contrast text/icon color (deep charcoal or pure white)
      * suitable for rendering over the provided [background] color.
      */
@@ -78,6 +108,46 @@ object ColorUtils {
             Color(0xFF191614) // Deep Sumi charcoal
         } else {
             Color(0xFFFBF8F2) // Soft Washi white
+        }
+    }
+
+    /**
+     * Returns crisp border color when Android OS high-contrast mode is active, or softens
+     * hairline outline to [defaultAlpha] during normal visual presentation.
+     */
+    fun ensureHighContrastBorderColor(
+        surfaceColor: Color,
+        preferredColor: Color,
+        highContrastEnabled: Boolean,
+        defaultAlpha: Float = 0.45f
+    ): Color {
+        if (!highContrastEnabled) return preferredColor.copy(alpha = defaultAlpha)
+        return if (contrastRatio(preferredColor, surfaceColor) >= 4.5) {
+            preferredColor
+        } else {
+            getContrastingTextColor(surfaceColor)
+        }
+    }
+
+    /**
+     * Reinforces outlines and secondary ink legibility when OS high-contrast settings are active
+     * without altering Wada's overall aesthetic for typical users.
+     */
+    fun highContrastColorScheme(base: ColorScheme, darkTheme: Boolean): ColorScheme {
+        return if (darkTheme) {
+            base.copy(
+                onSurface = Color(0xFFFFFFFF),
+                onSurfaceVariant = Color(0xFFEAE4DA),
+                outline = Color(0xFFD6CEC2),
+                outlineVariant = Color(0xFFA8A095)
+            )
+        } else {
+            base.copy(
+                onSurface = Color(0xFF000000),
+                onSurfaceVariant = Color(0xFF2B2722),
+                outline = Color(0xFF3E3831),
+                outlineVariant = Color(0xFF6B6359)
+            )
         }
     }
 

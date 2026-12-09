@@ -12,11 +12,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Thunderstorm
 import androidx.compose.material.icons.filled.Umbrella
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.WbSunny
@@ -31,8 +33,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -43,8 +48,10 @@ import com.example.data.ClothingItem
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
 import com.example.ui.theme.WadaShapes
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorLocalizer
 import com.example.util.WadaColorLore
@@ -77,9 +84,12 @@ fun DailyStyleInspirationCard(
     onEnableWeather: () -> Unit = {},
     onRefreshWeather: () -> Unit = {},
     onDisableWeather: () -> Unit = {},
-    onSelectMatchedGarment: (ClothingItem) -> Unit = {}
+    onSelectMatchedGarment: (ClothingItem) -> Unit = {},
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
     val todayLabel = remember(selectedLanguage) {
         AppLocaleManager.formatShortMonthDay(Date(), selectedLanguage)
     }
@@ -106,15 +116,24 @@ fun DailyStyleInspirationCard(
         WadaColorLore.getLoreForQuery(query, selectedLanguage, context)
     }
 
+    val cardSurface = MaterialTheme.colorScheme.surfaceContainerHigh
     Card(
         modifier = modifier
             .fillMaxWidth()
             .testTag("daily_style_inspiration_card"),
         shape = WadaShapes.AsymmetricHeroCard,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = cardSurface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        border = BorderStroke(
+            if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+            ColorUtils.ensureHighContrastBorderColor(
+                surfaceColor = cardSurface,
+                preferredColor = MaterialTheme.colorScheme.outlineVariant,
+                highContrastEnabled = accessibility.isHighContrastActive,
+                defaultAlpha = 0.45f
+            )
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(
@@ -170,17 +189,51 @@ fun DailyStyleInspirationCard(
                     }
                 }
 
-                Surface(
-                    shape = WadaShapes.FilterPill,
-                    color = MaterialTheme.colorScheme.primaryContainer
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.palette_no_badge, formattedComboId),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    if (onToggleFavorite != null) {
+                        IconButton(
+                            onClick = onToggleFavorite,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("daily_inspiration_favorite_button")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isFavorite) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHighest
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                    contentDescription = stringResource(
+                                        if (isFavorite) R.string.cd_bookmarked_palette else R.string.cd_bookmark_palette
+                                    ),
+                                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = WadaShapes.FilterPill,
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = stringResource(R.string.palette_no_badge, formattedComboId),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -193,14 +246,38 @@ fun DailyStyleInspirationCard(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() }
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val spokenSwatchesSummary = remember(
+                traditionalSwatches,
+                selectedLanguage,
+                accessibility.isColorCorrectionEnabled,
+                context
+            ) {
+                val names = traditionalSwatches.joinToString(", ") { (hex, trad) ->
+                    AccessibilityDescriptionBuilder.describeSwatch(
+                        context = context,
+                        hex = hex,
+                        traditional = trad,
+                        language = selectedLanguage,
+                        includeFamily = accessibility.isColorCorrectionEnabled
+                    )
+                }
+                val contrast = AccessibilityDescriptionBuilder.describeContrastPair(context, displayedColors)
+                "$names. $contrast"
+            }
+
             // Closet-Matched Color Swatches Strip
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = spokenSwatchesSummary
+                    },
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 traditionalSwatches.forEach { (hex, traditional) ->
@@ -218,17 +295,26 @@ fun DailyStyleInspirationCard(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(swatchColor)
                                 .border(
-                                    BorderStroke(0.75.dp, Color.Black.copy(alpha = 0.1f)),
+                                    BorderStroke(
+                                        if (accessibility.isHighContrastActive) 1.5.dp else 0.75.dp,
+                                        ColorUtils.ensureHighContrastBorderColor(
+                                            surfaceColor = swatchColor,
+                                            preferredColor = Color.Black,
+                                            highContrastEnabled = accessibility.isHighContrastActive,
+                                            defaultAlpha = 0.1f
+                                        )
+                                    ),
                                     RoundedCornerShape(14.dp)
                                 ),
                             contentAlignment = Alignment.BottomCenter
                         ) {
+                            DaltonizerSwatchPatternOverlay(hexColor = hex)
                             Text(
                                 text = AppLocaleManager.ltrIsolate(hex.uppercase()),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
-                                color = contrastText.copy(alpha = 0.9f),
+                                color = contrastText.copy(alpha = if (accessibility.isHighContrastActive) 1f else 0.9f),
                                 maxLines = 1,
                                 modifier = Modifier.padding(bottom = 5.dp)
                             )
@@ -238,7 +324,10 @@ fun DailyStyleInspirationCard(
 
                         Text(
                             text = if (traditional.japaneseKanji.isNotBlank()) {
-                                "${traditional.wadaName} • ${traditional.japaneseKanji}"
+                                AppLocaleManager.formatBidiSeparated(
+                                    parts = listOf(traditional.wadaName, traditional.japaneseKanji),
+                                    language = selectedLanguage
+                                )
                             } else {
                                 traditional.wadaName
                             },
@@ -367,13 +456,23 @@ private fun WeatherOutfitSuggestionSection(
     onSelectMatchedGarment: (ClothingItem) -> Unit
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
     val offBtnText = stringResource(R.string.weather_off_btn)
     val offBtnCd = stringResource(R.string.cd_weather_off)
+    val weatherSectionBg = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        color = weatherSectionBg,
+        border = BorderStroke(
+            if (accessibility.isHighContrastActive) 1.25.dp else 0.75.dp,
+            ColorUtils.ensureHighContrastBorderColor(
+                surfaceColor = weatherSectionBg,
+                preferredColor = MaterialTheme.colorScheme.outlineVariant,
+                highContrastEnabled = accessibility.isHighContrastActive,
+                defaultAlpha = 0.4f
+            )
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("daily_weather_section")
@@ -519,7 +618,9 @@ private fun WeatherOutfitSuggestionSection(
                         text = localizedError,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
                     )
                     CompactWeatherPillButton(
                         onClick = onDisableWeather,
@@ -592,7 +693,13 @@ private fun WeatherOutfitSuggestionSection(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "${info.formattedTemperature(selectedLanguage)} • $conditionLabel$cachedSuffix",
+                                    text = AppLocaleManager.formatBidiSeparated(
+                                        parts = listOf(
+                                            info.formattedTemperature(selectedLanguage),
+                                            "$conditionLabel$cachedSuffix"
+                                        ),
+                                        language = selectedLanguage
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -636,7 +743,8 @@ private fun WeatherOutfitSuggestionSection(
                     Text(
                         text = localizedAdvice,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
 
                     // Suggested Closet Garments Matching Today's Weather & Palette
@@ -664,6 +772,7 @@ private fun WeatherOutfitSuggestionSection(
                                         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                     ),
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .clip(CircleShape)
                                         .clickable { onSelectMatchedGarment(match.item) }
                                         .testTag("daily_weather_match_${match.item.id}")
@@ -682,7 +791,9 @@ private fun WeatherOutfitSuggestionSection(
                                                     BorderStroke(0.75.dp, Color.White.copy(alpha = 0.7f)),
                                                     CircleShape
                                                 )
-                                        )
+                                        ) {
+                                            DaltonizerSwatchPatternOverlay(hexColor = match.item.hexColor)
+                                        }
                                         Column {
                                             Text(
                                                 text = localizedCat,

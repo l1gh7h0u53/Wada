@@ -24,8 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -57,15 +59,27 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.buildWadaText
 import com.example.util.AppLocaleManager
+import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.SupportedLanguage
+import com.example.util.accessibleSpring
 
 /**
  * Full-screen Material 3 Expressive searchable Language Selector.
@@ -111,6 +125,8 @@ fun LanguageSelectorScreen(
         }
     }
 
+    val accessibility = LocalAccessibilityCapabilities.current
+    val adaptive = LocalAdaptiveLayoutSpec.current
     val colorScheme = MaterialTheme.colorScheme
 
     Surface(
@@ -127,9 +143,10 @@ fun LanguageSelectorScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = adaptive.contentMaxWidthDp)
                     .align(Alignment.TopCenter)
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = adaptive.horizontalPaddingDp, vertical = 16.dp)
+                    .semantics { isTraversalGroup = true }
             ) {
                 // Top Header Bar
                 Row(
@@ -140,7 +157,15 @@ fun LanguageSelectorScreen(
                     Surface(
                         shape = CircleShape,
                         color = colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        border = BorderStroke(
+                            if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                            ColorUtils.ensureHighContrastBorderColor(
+                                colorScheme.surfaceContainerHigh,
+                                colorScheme.outlineVariant,
+                                accessibility.isHighContrastActive,
+                                0.5f
+                            )
+                        )
                     ) {
                         IconButton(
                             onClick = onBack,
@@ -156,6 +181,10 @@ fun LanguageSelectorScreen(
                         }
                     }
 
+                    val liveCountCd = stringResource(
+                        R.string.a11y_announce_languages_count,
+                        AppLocaleManager.formatInteger(filteredLanguages.size, selectedLanguage)
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = buildWadaText(stringResource(R.string.language_selector_title)),
@@ -163,7 +192,8 @@ fun LanguageSelectorScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = colorScheme.onBackground,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() }
                         )
                         Text(
                             text = stringResource(
@@ -173,7 +203,13 @@ fun LanguageSelectorScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                if (searchQuery.isNotBlank()) {
+                                    contentDescription = liveCountCd
+                                }
+                            }
                         )
                     }
 
@@ -238,6 +274,7 @@ fun LanguageSelectorScreen(
                             }
                         }
                     },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                     singleLine = true,
                     shape = CircleShape,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -304,11 +341,13 @@ fun LanguageSelectorScreen(
                         }
                     }
                 } else {
-                    LazyColumn(
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(adaptive.languageGridColumns),
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("language_list"),
                         contentPadding = PaddingValues(bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(
@@ -336,11 +375,13 @@ private fun LanguageOptionPillRow(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val accessibility = LocalAccessibilityCapabilities.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = spring(
+        animationSpec = accessibleSpring(
+            reducedMotion = accessibility.isReducedMotionEnabled,
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),
@@ -359,15 +400,20 @@ private fun LanguageOptionPillRow(
         colorScheme.onSurface
     }
     val borderColor = if (isSelected) {
-        colorScheme.primary.copy(alpha = 0.65f)
+        colorScheme.primary.copy(alpha = if (accessibility.isHighContrastActive) 1f else 0.65f)
     } else {
-        colorScheme.outlineVariant.copy(alpha = 0.45f)
+        ColorUtils.ensureHighContrastBorderColor(
+            surfaceColor = containerColor,
+            preferredColor = colorScheme.outlineVariant,
+            highContrastEnabled = accessibility.isHighContrastActive,
+            defaultAlpha = 0.45f
+        )
     }
 
     Surface(
         shape = CircleShape,
         color = containerColor,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isSelected || accessibility.isHighContrastActive) 1.5.dp else 1.dp, borderColor),
         tonalElevation = if (isSelected) 4.dp else 1.dp,
         modifier = Modifier
             .fillMaxWidth()
@@ -379,6 +425,9 @@ private fun LanguageOptionPillRow(
                 indication = ripple(bounded = true),
                 onClick = onClick
             )
+            .semantics {
+                selected = isSelected
+            }
             .testTag("language_row_${language.tag}")
     ) {
         Row(
@@ -409,7 +458,7 @@ private fun LanguageOptionPillRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = language.nativeName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
                     fontWeight = FontWeight.Bold,
                     color = contentColor,
                     maxLines = 1,
@@ -417,7 +466,7 @@ private fun LanguageOptionPillRow(
                 )
                 Text(
                     text = localizedSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                     color = contentColor.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

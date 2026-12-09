@@ -20,12 +20,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.R
+import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.theme.WadaShapes
+import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
+import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.WadaColorLocalizer
 
 /**
@@ -60,18 +69,29 @@ fun AddGarmentDialog(
     onConfirm: (category: String, hexColor: String) -> Unit
 ) {
     val context = LocalContext.current
+    val accessibility = LocalAccessibilityCapabilities.current
     var selectedCategory by remember { mutableStateOf(categories.firstOrNull() ?: "Tops") }
     var selectedHex by remember { mutableStateOf(WadaPresetColors.first().first) }
     var customHexInput by remember { mutableStateOf("") }
     var isCustomInputError by remember { mutableStateOf(false) }
 
+    val dialogSurface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val dialogBorder = ColorUtils.ensureHighContrastBorderColor(
+        dialogSurface,
+        MaterialTheme.colorScheme.outlineVariant,
+        accessibility.isHighContrastActive,
+        defaultAlpha = 0.45f
+    )
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = WadaShapes.AsymmetricHeroCard,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = dialogSurface,
             tonalElevation = 6.dp,
+            border = if (accessibility.isHighContrastActive) BorderStroke(1.5.dp, dialogBorder) else null,
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 560.dp)
                 .padding(16.dp)
                 .testTag("add_garment_dialog")
         ) {
@@ -87,11 +107,12 @@ fun AddGarmentDialog(
                     Text(
                         text = stringResource(R.string.add_garment_title),
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
@@ -141,15 +162,31 @@ fun AddGarmentDialog(
 
                 // Active Color Banner Preview
                 val activeColor = ColorUtils.parseSafeColor(selectedHex)
+                val activeToneDesc = AccessibilityDescriptionBuilder.describeTone(context, activeColor)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .clip(WadaShapes.SwatchSquircle)
                         .background(activeColor)
-                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), WadaShapes.SwatchSquircle),
+                        .border(
+                            BorderStroke(
+                                if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                                ColorUtils.ensureHighContrastBorderColor(
+                                    activeColor,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    accessibility.isHighContrastActive,
+                                    defaultAlpha = 1f
+                                )
+                            ),
+                            WadaShapes.SwatchSquircle
+                        )
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "${selectedHex.uppercase()}, $activeToneDesc"
+                        },
                     contentAlignment = Alignment.Center
                 ) {
+                    DaltonizerSwatchPatternOverlay(hexColor = selectedHex)
                     Text(
                         text = AppLocaleManager.ltrIsolate(selectedHex.uppercase()),
                         style = MaterialTheme.typography.labelLarge,
@@ -167,26 +204,38 @@ fun AddGarmentDialog(
                     items(WadaPresetColors) { (hex, name) ->
                         val swatchColor = ColorUtils.parseSafeColor(hex)
                         val isSelected = selectedHex.equals(hex, ignoreCase = true)
+                        val swatchTone = AccessibilityDescriptionBuilder.describeTone(context, swatchColor)
 
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .border(
                                     BorderStroke(
-                                        if (isSelected) 2.5.dp else 1.dp,
-                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                        if (isSelected) 2.5.dp else if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary else ColorUtils.ensureHighContrastBorderColor(
+                                            swatchColor,
+                                            MaterialTheme.colorScheme.outlineVariant,
+                                            accessibility.isHighContrastActive,
+                                            defaultAlpha = 1f
+                                        )
                                     ),
                                     CircleShape
                                 )
-                                .clickable { selectedHex = hex },
+                                .clickable(role = Role.RadioButton) { selectedHex = hex }
+                                .semantics {
+                                    selected = isSelected
+                                    contentDescription = "$name, $swatchTone"
+                                },
                             contentAlignment = Alignment.Center
                         ) {
+                            DaltonizerSwatchPatternOverlay(hexColor = hex)
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Filled.Check,
-                                    contentDescription = name,
+                                    contentDescription = null,
                                     tint = ColorUtils.getContrastingTextColor(swatchColor),
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -215,6 +264,7 @@ fun AddGarmentDialog(
                         }
                     },
                     label = { Text(stringResource(R.string.add_garment_custom_hex_label)) },
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                     singleLine = true,
                     isError = isCustomInputError,
                     shape = WadaShapes.SwatchSquircle,
