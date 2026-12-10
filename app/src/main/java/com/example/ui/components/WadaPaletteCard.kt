@@ -150,8 +150,16 @@ fun WadaPaletteCard(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
+                        val badgeText = if (com.example.data.CustomPalette.isCustomCombination(combination)) {
+                            stringResource(
+                                R.string.widget_custom_palette_badge,
+                                combination.id - com.example.data.CustomPalette.CUSTOM_PALETTE_ID_OFFSET
+                            )
+                        } else {
+                            stringResource(R.string.palette_no_badge, formattedNumber)
+                        }
                         Text(
-                            text = stringResource(R.string.palette_no_badge, formattedNumber),
+                            text = badgeText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

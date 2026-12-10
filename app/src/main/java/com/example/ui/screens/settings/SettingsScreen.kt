@@ -1,5 +1,9 @@
 package com.example.ui.screens.settings
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,13 +13,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,10 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.AdaptiveTwoPaneLayout
+import com.example.ui.screens.dialogs.BackupRestorePreviewDialog
 import com.example.ui.screens.dialogs.CategoriesDialog
 import com.example.ui.theme.WadaShapes
 import com.example.ui.theme.buildWadaText
 import com.example.util.AppLocaleManager
+import com.example.util.BackupInspectSummary
 import com.example.util.ColorUtils
 import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.LocalAdaptiveLayoutSpec
@@ -70,9 +79,54 @@ fun SettingsScreen(
     val borderWidth = if (accessibility.isHighContrastActive) 1.5.dp else 1.dp
 
     var showCategoriesDialog by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<Pair<Uri, BackupInspectSummary>?>(null) }
     val monetMode by viewModel.monetMode.collectAsState()
     val localizedCategoriesText = remember(categories, selectedLanguage, context) {
         categories.joinToString(", ") { WadaColorLocalizer.localizedCategory(context, it) }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportWardrobeBackup(context, uri) { result ->
+                result.onSuccess { summary ->
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            R.string.toast_backup_exported,
+                            summary.garmentCount.toString(),
+                            summary.imageFileCount.toString()
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }.onFailure {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.toast_backup_error),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.inspectWardrobeBackup(context, uri) { result ->
+                result.onSuccess { summary ->
+                    pendingRestore = uri to summary
+                }.onFailure {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.toast_backup_error),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
     }
 
     val languageAndAppearancePane: @Composable () -> Unit = {
@@ -403,6 +457,110 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        // 2b. Offline Local Backup & Restore (.zip)
+        Text(
+            text = stringResource(R.string.settings_section_backup),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_backup_card"),
+            shape = WadaShapes.OutfitPieceShape,
+            colors = CardDefaults.cardColors(containerColor = surfaceContainerColor),
+            border = BorderStroke(borderWidth, cardBorderColor)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Archive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_backup_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_backup_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { exportBackupLauncher.launch("wada_wardrobe_backup.zip") },
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_backup_export_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Upload,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.settings_backup_export_btn),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            importBackupLauncher.launch(
+                                arrayOf("application/zip", "application/octet-stream", "*/*")
+                            )
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_backup_import_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.settings_backup_import_btn),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
         // 3. Sanzo Wada Literature & Philosophy
         Text(
             text = stringResource(R.string.settings_section_about_wada),
@@ -558,6 +716,57 @@ fun SettingsScreen(
             onDismiss = { showCategoriesDialog = false },
             onUpdateCategories = { viewModel.updateCategories(it) },
             selectedLanguage = selectedLanguage
+        )
+    }
+
+    pendingRestore?.let { (uri, summary) ->
+        BackupRestorePreviewDialog(
+            summary = summary,
+            onMerge = {
+                pendingRestore = null
+                viewModel.importWardrobeBackup(context, uri, replaceExisting = false) { result ->
+                    result.onSuccess { restored ->
+                        Toast.makeText(
+                            context,
+                            context.getString(
+                                R.string.toast_backup_imported,
+                                restored.restoredGarments.toString(),
+                                restored.restoredSavedOutfits.toString()
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }.onFailure {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_backup_error),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            },
+            onReplace = {
+                pendingRestore = null
+                viewModel.importWardrobeBackup(context, uri, replaceExisting = true) { result ->
+                    result.onSuccess { restored ->
+                        Toast.makeText(
+                            context,
+                            context.getString(
+                                R.string.toast_backup_imported,
+                                restored.restoredGarments.toString(),
+                                restored.restoredSavedOutfits.toString()
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }.onFailure {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_backup_error),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            },
+            onDismiss = { pendingRestore = null }
         )
     }
 }

@@ -17,11 +17,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocalLaundryService
+import androidx.compose.material.icons.filled.Luggage
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -52,12 +56,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.example.R
 import com.example.data.ClothingItem
+import com.example.data.WardrobeSeason
 import com.example.ui.components.AdaptiveTwoPaneLayout
 import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.components.GarmentCard
 import com.example.ui.components.MinimalistGalleryEmptyState
 import com.example.ui.screens.dialogs.AddGarmentDialog
+import com.example.ui.screens.dialogs.ColorGapAndShoppingDialog
+import com.example.ui.screens.dialogs.CustomPaletteBuilderDialog
 import com.example.ui.screens.dialogs.EditGarmentDialog
+import com.example.ui.screens.dialogs.TripCapsulePackingDialog
 import com.example.ui.theme.WadaShapes
 import com.example.util.AppLocaleManager
 import com.example.util.ColorGroupClassifier
@@ -114,6 +122,12 @@ fun WardrobeClosetScreen(
     val selectedGarment by viewModel.selectedGarment.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
     val selectedLanguage by viewModel.selectedLanguage.collectAsState()
+    val activeSeasonFilter by viewModel.activeSeasonFilter.collectAsState()
+    val colorGapAnalysis by viewModel.colorGapAnalysis.collectAsState()
+    val customPalettes by viewModel.customPalettes.collectAsState()
+    val packingTrips by viewModel.packingTrips.collectAsState()
+    val packingListItems by viewModel.packingListItems.collectAsState()
+    val allAvailablePalettes by viewModel.allAvailablePalettes.collectAsState()
 
     val selectedFilter = closetFilter.category
     val selectedStyleTag = closetFilter.styleTag
@@ -122,6 +136,9 @@ fun WardrobeClosetScreen(
 
     var showColorLore by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var gapShoppingInitialTab by remember { mutableStateOf<Int?>(null) }
+    var showPackingDialog by remember { mutableStateOf(false) }
+    var showCustomPaletteDialog by remember { mutableStateOf(false) }
     var itemPendingDelete by remember { mutableStateOf<ClothingItem?>(null) }
     var itemPendingEdit by remember { mutableStateOf<ClothingItem?>(null) }
 
@@ -211,6 +228,84 @@ fun WardrobeClosetScreen(
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
+            }
+        }
+
+        // 0. Closet Planning Hub (100% offline tools: Color Gaps, Shop Check, Trip Pack, Custom Palette)
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp)
+                .testTag("closet_planning_hub_row")
+        ) {
+            item {
+                AssistChip(
+                    onClick = { gapShoppingInitialTab = 0 },
+                    label = { Text(stringResource(R.string.closet_hub_gaps_pill)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    shape = WadaShapes.FilterPill,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("closet_hub_gaps_btn")
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = { gapShoppingInitialTab = 1 },
+                    label = { Text(stringResource(R.string.closet_hub_shop_pill)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.AddShoppingCart,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    shape = WadaShapes.FilterPill,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("closet_hub_shop_btn")
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = { showPackingDialog = true },
+                    label = { Text(stringResource(R.string.closet_hub_packing_pill)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Luggage,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    shape = WadaShapes.FilterPill,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("closet_hub_packing_btn")
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = { showCustomPaletteDialog = true },
+                    label = { Text(stringResource(R.string.closet_hub_custom_palette_pill)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.ColorLens,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    shape = WadaShapes.FilterPill,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("closet_hub_custom_palette_btn")
+                )
             }
         }
 
@@ -382,8 +477,70 @@ fun WardrobeClosetScreen(
             onSelectedChange = { viewModel.updateClosetCategoryFilter(it) }
         )
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 6b. Clean-only toggle & Season Filter Chips
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("closet_season_laundry_row")
+        ) {
+            item {
+                FilterChip(
+                    selected = closetFilter.hideLaundry,
+                    onClick = { viewModel.setHideLaundryFilter(!closetFilter.hideLaundry) },
+                    label = {
+                        Text(
+                            text = stringResource(R.string.laundry_hide_toggle),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (closetFilter.hideLaundry) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.LocalLaundryService,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    },
+                    shape = WadaShapes.FilterPill,
+                    modifier = Modifier.testTag("closet_clean_only_chip")
+                )
+            }
+            items(WardrobeSeason.entries) { season ->
+                val isSelected = activeSeasonFilter == season
+                val labelRes = when (season) {
+                    WardrobeSeason.ALL -> R.string.season_all
+                    WardrobeSeason.SPRING -> R.string.season_spring
+                    WardrobeSeason.SUMMER -> R.string.season_summer
+                    WardrobeSeason.AUTUMN -> R.string.season_autumn
+                    WardrobeSeason.WINTER -> R.string.season_winter
+                }
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { viewModel.setSeasonFilter(season) },
+                    label = {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    shape = WadaShapes.FilterPill,
+                    modifier = Modifier.testTag("closet_season_chip_${season.code.lowercase()}")
+                )
+            }
+        }
+
         // 7. Active Filter Indicators feedback bar
-        if (colorSearchQuery.isNotBlank() || selectedStyleTag != "All Styles" || selectedColorGroup != "All") {
+        if (
+            colorSearchQuery.isNotBlank() ||
+            selectedStyleTag != "All Styles" ||
+            selectedColorGroup != "All" ||
+            activeSeasonFilter != WardrobeSeason.ALL ||
+            closetFilter.hideLaundry
+        ) {
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 shape = WadaShapes.FilterPill,
@@ -422,6 +579,19 @@ fun WardrobeClosetScreen(
                                 }
                                 if (selectedStyleTag != "All Styles") {
                                     add(stringResource(R.string.closet_filter_style, localizedStyleLabel))
+                                }
+                                if (activeSeasonFilter != WardrobeSeason.ALL) {
+                                    val sRes = when (activeSeasonFilter) {
+                                        WardrobeSeason.SPRING -> R.string.season_spring
+                                        WardrobeSeason.SUMMER -> R.string.season_summer
+                                        WardrobeSeason.AUTUMN -> R.string.season_autumn
+                                        WardrobeSeason.WINTER -> R.string.season_winter
+                                        WardrobeSeason.ALL -> R.string.season_all
+                                    }
+                                    add(stringResource(sRes))
+                                }
+                                if (closetFilter.hideLaundry) {
+                                    add(stringResource(R.string.laundry_hide_toggle))
                                 }
                             },
                             language = selectedLanguage
@@ -608,6 +778,7 @@ fun WardrobeClosetScreen(
                             isSelected = selectedGarment?.id == item.id,
                             onClick = { viewModel.selectGarment(item) },
                             onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            onToggleLaundry = { viewModel.toggleGarmentLaundry(it) },
                             onDeleteClick = { itemPendingDelete = item },
                             onLongClick = { itemPendingEdit = item },
                             traditionalColor = itemWadaColors[item.id],
@@ -716,19 +887,21 @@ fun WardrobeClosetScreen(
         )
     }
 
-    // Long-press Edit Garment Dialog (exact color & picture rotation)
+    // Long-press Edit Garment Dialog (exact color, rotation, thermal, laundry & seasons)
     itemPendingEdit?.let { item ->
         EditGarmentDialog(
             item = item,
             wadaColors = wadaColors,
             onDismiss = { itemPendingEdit = null },
-            onSave = { newHex, rotationDegrees, thermalType ->
+            onSaveWithMetadata = { newHex, rotationDegrees, thermalType, inLaundry, seasonsCsv ->
                 viewModel.updateGarmentColorAndRotation(
                     context = context,
                     item = item,
                     newHexColor = newHex,
                     rotationDegrees = rotationDegrees,
-                    thermalType = thermalType
+                    thermalType = thermalType,
+                    inLaundry = inLaundry,
+                    seasonsCsv = seasonsCsv
                 ) {
                     itemPendingEdit = null
                     Toast.makeText(
@@ -739,6 +912,67 @@ fun WardrobeClosetScreen(
                 }
             },
             selectedLanguage = selectedLanguage
+        )
+    }
+
+    // Color Gap Analyzer + Shopping Companion Dialog
+    gapShoppingInitialTab?.let { initialTab ->
+        ColorGapAndShoppingDialog(
+            initialTab = initialTab,
+            gapAnalysis = colorGapAnalysis,
+            wadaColors = wadaColors,
+            selectedLanguage = selectedLanguage,
+            onAnalyzeCandidateHex = { hex -> viewModel.analyzeShoppingCandidate(hex) },
+            onDismiss = { gapShoppingInitialTab = null }
+        )
+    }
+
+    // Trip Capsule Packing Builder & Checklist Dialog
+    if (showPackingDialog) {
+        TripCapsulePackingDialog(
+            trips = packingTrips,
+            packingItems = packingListItems,
+            availablePalettes = allAvailablePalettes,
+            initialSeason = activeSeasonFilter,
+            selectedLanguage = selectedLanguage,
+            onPreviewPlan = { days, season, palette ->
+                viewModel.previewTripCapsule(days, season, palette)
+            },
+            onBuildAndSaveTrip = { name, days, season, palette ->
+                viewModel.buildAndSaveTripCapsule(name, days, season, palette)
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_packing_saved),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onToggleItemPacked = { viewModel.togglePackingItemPacked(it) },
+            onDeleteTrip = { viewModel.deletePackingTrip(it) },
+            onDismiss = { showPackingDialog = false }
+        )
+    }
+
+    // Custom User Palette Studio Dialog
+    if (showCustomPaletteDialog) {
+        CustomPaletteBuilderDialog(
+            wadaColors = wadaColors,
+            closetItems = allClothing,
+            savedCustomPalettes = customPalettes,
+            selectedLanguage = selectedLanguage,
+            onCreatePalette = { name, colors, notes ->
+                viewModel.createCustomPalette(name, colors, notes)
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_custom_palette_saved),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onApplyCustomPalette = { custom ->
+                viewModel.applyCustomPalette(custom)
+                showCustomPaletteDialog = false
+            },
+            onDeleteCustomPalette = { viewModel.deleteCustomPalette(it) },
+            onDismiss = { showCustomPaletteDialog = false }
         )
     }
 }

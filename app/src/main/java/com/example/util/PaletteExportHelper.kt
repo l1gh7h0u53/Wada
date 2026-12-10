@@ -396,5 +396,250 @@ object PaletteExportHelper {
 
         return savedUri
     }
+
+    enum class PaletteExportFormat(val extension: String, val mimeType: String) {
+        PNG("png", "image/png"),
+        ACO("aco", "application/octet-stream"),
+        ASE("ase", "application/octet-stream"),
+        SVG("svg", "image/svg+xml"),
+        CSS("css", "text/css"),
+        COMPOSE("kt", "text/plain")
+    }
+
+    /**
+     * Generates an Adobe Color Swatch (.aco) binary file containing Version 1 and
+     * Version 2 (named) RGB records compatible with Photoshop, Procreate, and Clip Studio.
+     */
+    fun buildAcoBytes(
+        combination: WadaCombination,
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN
+    ): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val data = java.io.DataOutputStream(out)
+        val count = combination.colors.size.coerceAtLeast(1)
+
+        // Version 1 section
+        data.writeShort(1)
+        data.writeShort(count)
+        for (hex in combination.colors) {
+            val (r, g, b) = ColorMatcher.hexToRgb(hex)
+            data.writeShort(0) // RGB color space
+            data.writeShort((r * 257) and 0xFFFF)
+            data.writeShort((g * 257) and 0xFFFF)
+            data.writeShort((b * 257) and 0xFFFF)
+            data.writeShort(0)
+        }
+
+        // Version 2 section with UTF-16BE names
+        data.writeShort(2)
+        data.writeShort(count)
+        for (hex in combination.colors) {
+            val (r, g, b) = ColorMatcher.hexToRgb(hex)
+            val label = WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, language).wadaName
+                .ifBlank { hex.uppercase() }
+            data.writeShort(0) // RGB
+            data.writeShort((r * 257) and 0xFFFF)
+            data.writeShort((g * 257) and 0xFFFF)
+            data.writeShort((b * 257) and 0xFFFF)
+            data.writeShort(0)
+            data.writeInt(label.length + 1)
+            for (ch in label) {
+                data.writeChar(ch.code)
+            }
+            data.writeChar(0) // null terminator
+        }
+        data.flush()
+        return out.toByteArray()
+    }
+
+    /**
+     * Generates an Adobe Swatch Exchange (.ase) binary file (ASEF v1.0) with RGB float32 swatches.
+     */
+    fun buildAseBytes(
+        combination: WadaCombination,
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN
+    ): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val data = java.io.DataOutputStream(out)
+
+        data.writeBytes("ASEF")
+        data.writeShort(1) // Major version
+        data.writeShort(0) // Minor version
+        data.writeInt(combination.colors.size) // Block count
+
+        for (hex in combination.colors) {
+            val (r, g, b) = ColorMatcher.hexToRgb(hex)
+            val label = WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, language).wadaName
+                .ifBlank { hex.uppercase() }
+
+            val blockStream = java.io.ByteArrayOutputStream()
+            val blockData = java.io.DataOutputStream(blockStream)
+            blockData.writeShort(label.length + 1)
+            for (ch in label) {
+                blockData.writeChar(ch.code)
+            }
+            blockData.writeChar(0)
+            blockData.writeBytes("RGB ")
+            blockData.writeFloat(r / 255f)
+            blockData.writeFloat(g / 255f)
+            blockData.writeFloat(b / 255f)
+            blockData.writeShort(2) // Normal color type
+            blockData.flush()
+
+            val payload = blockStream.toByteArray()
+            data.writeShort(0x0001) // Color entry block type
+            data.writeInt(payload.size)
+            data.write(payload)
+        }
+        data.flush()
+        return out.toByteArray()
+    }
+
+    /**
+     * Generates a clean scalable vector SVG swatch card.
+     */
+    fun buildSvgString(
+        combination: WadaCombination,
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN
+    ): String {
+        val width = 800
+        val headerHeight = 110
+        val rowHeight = 110
+        val footerHeight = 60
+        val totalHeight = headerHeight + (combination.colors.size.coerceAtLeast(1) * rowHeight) + footerHeight
+        val sb = StringBuilder()
+        sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+        sb.appendLine("""<svg xmlns="http://www.w3.org/2000/svg" width="$width" height="$totalHeight" viewBox="0 0 $width $totalHeight">""")
+        sb.appendLine("""  <rect width="$width" height="$totalHeight" rx="24" fill="#FAF7F0"/>""")
+        sb.appendLine("""  <text x="48" y="54" font-family="serif" font-size="26" font-weight="bold" fill="#1A1817">${escapeXml(combination.name)}</text>""")
+        sb.appendLine("""  <text x="48" y="84" font-family="sans-serif" font-size="14" fill="#665F55">Wada Palette #${combination.id}</text>""")
+        combination.colors.forEachIndexed { idx, hex ->
+            val y = headerHeight + idx * rowHeight
+            val normalizedHex = hex.uppercase()
+            val (r, g, b) = ColorMatcher.hexToRgb(normalizedHex)
+            val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+            val ink = if (luminance > 0.55) "#151311" else "#FFFFFF"
+            val label = WadaColorRegistry.findClosestTraditionalColor(normalizedHex, wadaColors, language).wadaName
+            sb.appendLine("""  <rect x="48" y="$y" width="${width - 96}" height="${rowHeight - 14}" rx="16" fill="$normalizedHex"/>""")
+            sb.appendLine("""  <text x="72" y="${y + 56}" font-family="serif" font-size="20" font-weight="bold" fill="$ink">${escapeXml(label)}</text>""")
+            sb.appendLine("""  <text x="${width - 72}" y="${y + 56}" text-anchor="end" font-family="monospace" font-size="18" fill="$ink">$normalizedHex</text>""")
+        }
+        sb.appendLine("""  <text x="48" y="${totalHeight - 24}" font-family="sans-serif" font-size="12" fill="#8C8274">Sanzo Wada • Haishoku Sokan</text>""")
+        sb.appendLine("</svg>")
+        return sb.toString()
+    }
+
+    /**
+     * Generates CSS custom property design tokens.
+     */
+    fun buildCssTokens(
+        combination: WadaCombination,
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN
+    ): String {
+        val sb = StringBuilder()
+        sb.appendLine("/* Wada Palette #${combination.id}: ${combination.name} */")
+        sb.appendLine(":root {")
+        combination.colors.forEachIndexed { index, hex ->
+            val label = WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, language).wadaName
+            val slug = label.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "swatch-${index + 1}" }
+            sb.appendLine("  --wada-palette-${combination.id}-${index + 1}-$slug: ${hex.uppercase()};")
+        }
+        sb.appendLine("}")
+        return sb.toString()
+    }
+
+    /**
+     * Generates Jetpack Compose Color(0xFF...) design tokens.
+     */
+    fun buildComposeTokens(
+        combination: WadaCombination,
+        wadaColors: List<WadaColor>,
+        language: SupportedLanguage = SupportedLanguage.EN
+    ): String {
+        val sb = StringBuilder()
+        sb.appendLine("import androidx.compose.ui.graphics.Color")
+        sb.appendLine()
+        sb.appendLine("object WadaPalette${combination.id} {")
+        combination.colors.forEachIndexed { index, hex ->
+            val clean = hex.replace("#", "").uppercase().padStart(6, '0').takeLast(6)
+            val label = WadaColorRegistry.findClosestTraditionalColor(hex, wadaColors, language).wadaName
+            val tokenName = label
+                .split(Regex("[^A-Za-z0-9]+"))
+                .filter { it.isNotBlank() }
+                .joinToString("") { part -> part.replaceFirstChar { it.uppercase() } }
+                .ifBlank { "Swatch${index + 1}" }
+            sb.appendLine("    val $tokenName = Color(0xFF$clean)")
+        }
+        sb.appendLine("}")
+        return sb.toString()
+    }
+
+    /**
+     * Writes and shares any supported offline export format using FileProvider.
+     */
+    fun exportAndSharePaletteFormat(
+        context: Context,
+        combination: WadaCombination,
+        wadaColors: List<WadaColor>,
+        format: PaletteExportFormat,
+        language: SupportedLanguage = SupportedLanguage.EN
+    ): Uri? {
+        if (format == PaletteExportFormat.PNG) {
+            return exportAndSharePalette(context, combination, wadaColors, language)
+        }
+        return try {
+            val cacheFolder = File(context.cacheDir, "exports")
+            if (!cacheFolder.exists()) cacheFolder.mkdirs()
+            val fileName = "Wada_Palette_${combination.id}_${System.currentTimeMillis()}.${format.extension}"
+            val cacheFile = File(cacheFolder, fileName)
+
+            when (format) {
+                PaletteExportFormat.ACO -> cacheFile.writeBytes(buildAcoBytes(combination, wadaColors, language))
+                PaletteExportFormat.ASE -> cacheFile.writeBytes(buildAseBytes(combination, wadaColors, language))
+                PaletteExportFormat.SVG -> cacheFile.writeText(buildSvgString(combination, wadaColors, language))
+                PaletteExportFormat.CSS -> cacheFile.writeText(buildCssTokens(combination, wadaColors, language))
+                PaletteExportFormat.COMPOSE -> cacheFile.writeText(buildComposeTokens(combination, wadaColors, language))
+                PaletteExportFormat.PNG -> Unit
+            }
+
+            val savedUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                cacheFile
+            )
+
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = format.mimeType
+                putExtra(Intent.EXTRA_STREAM, savedUri)
+                putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.share_palette_subject, combination.id))
+                if (format == PaletteExportFormat.CSS || format == PaletteExportFormat.COMPOSE) {
+                    val inlineText = when (format) {
+                        PaletteExportFormat.CSS -> buildCssTokens(combination, wadaColors, language)
+                        PaletteExportFormat.COMPOSE -> buildComposeTokens(combination, wadaColors, language)
+                        else -> ""
+                    }
+                    putExtra(Intent.EXTRA_TEXT, inlineText)
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(shareIntent, context.getString(R.string.share_palette_chooser_title))
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+            savedUri
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    private fun escapeXml(input: String): String = input
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
 }
 

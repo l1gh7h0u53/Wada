@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalLaundryService
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material.icons.outlined.Checkroom
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -39,6 +41,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -98,7 +101,8 @@ fun GarmentCard(
     onLongClick: (() -> Unit)? = null,
     traditionalColor: TraditionalWadaColor? = null,
     selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggleLaundry: ((ClothingItem) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -317,6 +321,7 @@ fun GarmentCard(
                         .background(garmentColor.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
+                    val imageAlpha = if (item.inLaundry) 0.55f else 1f
                     // Physical photo or stylized vector silhouette
                     val imageFile = File(item.filePath)
                     if (imageFile.exists() && imageFile.length() > 0) {
@@ -327,7 +332,9 @@ fun GarmentCard(
                                 .build(),
                             contentDescription = stringResource(R.string.cd_garment_category, localizedCategory),
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = imageAlpha }
                         )
                     } else {
                         Column(
@@ -439,6 +446,75 @@ fun GarmentCard(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                        }
+                    }
+
+                    // Laundry Status Toggle / Badge in bottom-end corner
+                    if (onToggleLaundry != null || item.inLaundry) {
+                        val laundryActionDesc = stringResource(
+                            if (item.inLaundry) R.string.laundry_in_laundry else R.string.laundry_toggle_tooltip
+                        )
+                        Box(
+                            contentAlignment = Alignment.BottomEnd,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .then(
+                                    if (onToggleLaundry != null) {
+                                        Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(CircleShape)
+                                            .clickable(
+                                                role = Role.Button,
+                                                onClickLabel = laundryActionDesc
+                                            ) { onToggleLaundry(item) }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(6.dp)
+                                .testTag("garment_laundry_btn_${item.id}")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (item.inLaundry) {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                                },
+                                border = BorderStroke(
+                                    0.5.dp,
+                                    if (item.inLaundry) {
+                                        MaterialTheme.colorScheme.tertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    }
+                                )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.LocalLaundryService,
+                                        contentDescription = laundryActionDesc,
+                                        tint = if (item.inLaundry) {
+                                            MaterialTheme.colorScheme.onTertiaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    if (item.inLaundry) {
+                                        Text(
+                                            text = stringResource(R.string.laundry_in_laundry),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -564,6 +640,68 @@ fun GarmentCard(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1
                             )
+                        }
+                    }
+                }
+
+                // Wear count + Season pills when present
+                val parsedSeasons = remember(item.seasonsCsv) {
+                    com.example.data.WardrobeSeason.parseCsv(item.seasonsCsv)
+                }
+                if (item.wearCount > 0 || parsedSeasons.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (item.wearCount > 0) {
+                            Surface(
+                                shape = WadaShapes.FilterPill,
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier.testTag("garment_wear_badge_${item.id}")
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.garment_wear_count_badge,
+                                        AppLocaleManager.formatInteger(item.wearCount, selectedLanguage)
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (parsedSeasons.isNotEmpty()) {
+                            val springLabel = stringResource(R.string.season_spring)
+                            val summerLabel = stringResource(R.string.season_summer)
+                            val autumnLabel = stringResource(R.string.season_autumn)
+                            val winterLabel = stringResource(R.string.season_winter)
+                            val seasonsText = parsedSeasons.mapNotNull { s ->
+                                when (s) {
+                                    com.example.data.WardrobeSeason.SPRING -> springLabel
+                                    com.example.data.WardrobeSeason.SUMMER -> summerLabel
+                                    com.example.data.WardrobeSeason.AUTUMN -> autumnLabel
+                                    com.example.data.WardrobeSeason.WINTER -> winterLabel
+                                    com.example.data.WardrobeSeason.ALL -> null
+                                }
+                            }.joinToString("/")
+                            Surface(
+                                shape = WadaShapes.FilterPill,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                                modifier = Modifier.testTag("garment_season_badge_${item.id}")
+                            ) {
+                                Text(
+                                    text = seasonsText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                 }

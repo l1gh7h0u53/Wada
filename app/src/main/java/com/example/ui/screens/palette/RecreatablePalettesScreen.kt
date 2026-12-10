@@ -664,12 +664,24 @@ private fun RecreatableMatchBreakdownContent(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
-                    Text(
-                        text = stringResource(
+                    val sheetBadgeText = if (com.example.data.CustomPalette.isCustomCombination(match.combination)) {
+                        stringResource(
+                            R.string.recreatable_sheet_header_badge,
+                            AppLocaleManager.formatInteger(
+                                match.combination.id - com.example.data.CustomPalette.CUSTOM_PALETTE_ID_OFFSET,
+                                selectedLanguage
+                            ),
+                            AppLocaleManager.formatInteger(match.matchedPieces.size, selectedLanguage)
+                        )
+                    } else {
+                        stringResource(
                             R.string.recreatable_sheet_header_badge,
                             AppLocaleManager.formatInteger(match.combination.id, selectedLanguage),
                             AppLocaleManager.formatInteger(match.matchedPieces.size, selectedLanguage)
-                        ),
+                        )
+                    }
+                    Text(
+                        text = sheetBadgeText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -679,10 +691,17 @@ private fun RecreatableMatchBreakdownContent(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = localizedSheetComboName.ifBlank {
-                        stringResource(
-                            R.string.palette_number_title,
-                            AppLocaleManager.formatInteger(match.combination.id, selectedLanguage)
-                        )
+                        if (com.example.data.CustomPalette.isCustomCombination(match.combination)) {
+                            stringResource(
+                                R.string.widget_custom_palette_badge,
+                                match.combination.id - com.example.data.CustomPalette.CUSTOM_PALETTE_ID_OFFSET
+                            )
+                        } else {
+                            stringResource(
+                                R.string.palette_number_title,
+                                AppLocaleManager.formatInteger(match.combination.id, selectedLanguage)
+                            )
+                        }
                     },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
@@ -858,10 +877,17 @@ private fun RecreatablePaletteCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = stringResource(
-                                R.string.palette_number_title,
-                                AppLocaleManager.formatInteger(combination.id, selectedLanguage)
-                            ),
+                            text = if (com.example.data.CustomPalette.isCustomCombination(combination)) {
+                                stringResource(
+                                    R.string.widget_custom_palette_badge,
+                                    combination.id - com.example.data.CustomPalette.CUSTOM_PALETTE_ID_OFFSET
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.palette_number_title,
+                                    AppLocaleManager.formatInteger(combination.id, selectedLanguage)
+                                )
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,

@@ -226,8 +226,16 @@ fun DailyStyleInspirationCard(
                         shape = WadaShapes.FilterPill,
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
+                        val badgeText = if (com.example.data.CustomPalette.isCustomCombination(combination)) {
+                            stringResource(
+                                R.string.widget_custom_palette_badge,
+                                combination.id - com.example.data.CustomPalette.CUSTOM_PALETTE_ID_OFFSET
+                            )
+                        } else {
+                            stringResource(R.string.palette_no_badge, formattedComboId)
+                        }
                         Text(
-                            text = stringResource(R.string.palette_no_badge, formattedComboId),
+                            text = badgeText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

@@ -16,6 +16,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,8 +114,9 @@ fun EditGarmentDialog(
     item: ClothingItem,
     wadaColors: List<WadaColor>,
     onDismiss: () -> Unit,
-    onSave: (newHexColor: String, rotationDegrees: Int, thermalType: String) -> Unit,
-    selectedLanguage: SupportedLanguage = SupportedLanguage.EN
+    onSave: (newHexColor: String, rotationDegrees: Int, thermalType: String) -> Unit = { _, _, _ -> },
+    selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
+    onSaveWithMetadata: ((newHexColor: String, rotationDegrees: Int, thermalType: String, inLaundry: Boolean, seasonsCsv: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -145,6 +148,10 @@ fun EditGarmentDialog(
 
     var rotationDegrees by remember(item.id) { mutableIntStateOf(0) }
     var thermalType by remember(item.id) { mutableStateOf(item.thermalType) }
+    var inLaundry by remember(item.id) { mutableStateOf(item.inLaundry) }
+    var selectedSeasons by remember(item.id) {
+        mutableStateOf(com.example.data.WardrobeSeason.parseCsv(item.seasonsCsv))
+    }
     var isSaving by remember(item.id) { mutableStateOf(false) }
 
     // Decoded garment picture (null if the garment has no photo file on disk)
@@ -942,6 +949,78 @@ fun EditGarmentDialog(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Laundry Status Toggle
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = stringResource(R.string.edit_garment_laundry_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = stringResource(R.string.edit_garment_laundry_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = inLaundry,
+                            onCheckedChange = { inLaundry = it },
+                            modifier = Modifier.testTag("edit_garment_laundry_switch")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Season Tags
+                Text(
+                    text = stringResource(R.string.edit_garment_seasons_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.edit_garment_seasons_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(com.example.data.WardrobeSeason.selectableSeasons) { season ->
+                        val isSeasonSelected = season in selectedSeasons
+                        FilterChip(
+                            selected = isSeasonSelected,
+                            onClick = {
+                                selectedSeasons = if (isSeasonSelected) {
+                                    selectedSeasons - season
+                                } else {
+                                    selectedSeasons + season
+                                }
+                            },
+                            label = { Text(localizedSeasonName(season)) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("edit_garment_season_${season.code.lowercase()}")
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(18.dp))
 
                 // Footer Action Buttons (fully rounded pill corners)
@@ -964,7 +1043,12 @@ fun EditGarmentDialog(
                         onClick = {
                             if (!isSaving && !isHexError) {
                                 isSaving = true
-                                onSave(currentHex, rotationDegrees, thermalType)
+                                val seasonsCsv = com.example.data.WardrobeSeason.toCsv(selectedSeasons)
+                                if (onSaveWithMetadata != null) {
+                                    onSaveWithMetadata(currentHex, rotationDegrees, thermalType, inLaundry, seasonsCsv)
+                                } else {
+                                    onSave(currentHex, rotationDegrees, thermalType)
+                                }
                             }
                         },
                         enabled = !isSaving && !isHexError,

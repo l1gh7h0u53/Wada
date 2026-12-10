@@ -74,7 +74,10 @@ class AdaptiveFoldableAndRtlTest {
             db.clothingDao(),
             context,
             db.localCacheDao(),
-            db.favoritePaletteDao()
+            db.favoritePaletteDao(),
+            db.savedOutfitDao(),
+            db.customPaletteDao(),
+            db.packingTripDao()
         )
         viewModelStore = androidx.lifecycle.ViewModelStore()
         viewModel = androidx.lifecycle.ViewModelProvider(
@@ -356,5 +359,44 @@ class AdaptiveFoldableAndRtlTest {
         val backLtrLooksLeft = composeTestRule.onNodeWithTag("match_screen_looks_icon").fetchSemanticsNode().boundsInRoot.left
         val backLtrFavBtnLeft = composeTestRule.onNodeWithTag("outfit_favorite_palettes_sheet_btn").fetchSemanticsNode().boundsInRoot.left
         assertTrue("Expected Looks icon restored left of favorite button after RTL->LTR", backLtrLooksLeft < backLtrFavBtnLeft)
+    }
+
+    @Test
+    fun testStartupAskPromptAndThreePillsCenteredOnPhoneScreen() {
+        composeTestRule.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(390.dp, 844.dp))
+            ) {
+                ProvideSystemAccessibility {
+                    ProvideAdaptiveLayout {
+                        com.example.ui.screens.startup.StartupAskScreen(
+                            recreatablePaletteCount = 12,
+                            totalPaletteCount = 348,
+                            closetItemCount = 6,
+                            previewPaletteHexes = listOf("#1D2A44", "#E5BFB1", "#4E6D53"),
+                            onChoosePalettes = {},
+                            onChooseAllPalettes = {},
+                            onChooseCloset = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val rootBounds = composeTestRule.onNodeWithTag("startup_ask_screen").fetchSemanticsNode().boundsInRoot
+        val groupBounds = composeTestRule.onNodeWithTag("startup_ask_center_group").fetchSemanticsNode().boundsInRoot
+
+        val groupCenterY = (groupBounds.top + groupBounds.bottom) / 2f
+        val rootCenterY = (rootBounds.top + rootBounds.bottom) / 2f
+        val topBarBottomApproxPx = (rootBounds.height * 0.14f)
+        assertTrue(
+            "Expected startup ask center group to have breathing room below top bar (top=${groupBounds.top}, threshold=$topBarBottomApproxPx)",
+            groupBounds.top > topBarBottomApproxPx
+        )
+        assertTrue(
+            "Expected startup ask center group to sit near vertical middle (groupCenterY=$groupCenterY, rootCenterY=$rootCenterY)",
+            kotlin.math.abs(groupCenterY - rootCenterY) < rootBounds.height * 0.12f
+        )
     }
 }

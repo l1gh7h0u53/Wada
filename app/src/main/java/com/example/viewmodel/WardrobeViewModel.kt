@@ -6,39 +6,59 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.ClothingItem
 import com.example.data.ClothingRepository
+import com.example.data.CustomPalette
+import com.example.data.PackingListItem
+import com.example.data.PackingTrip
+import com.example.data.SavedOutfit
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
+import com.example.data.WardrobeSeason
+import com.example.data.WearLogEntry
+import com.example.util.BackupInspectSummary
+import com.example.util.BackupRestoreResult
+import com.example.util.CapsulePackingBuilder
+import com.example.util.CapsulePackingPlan
+import com.example.util.ColorGapAnalysisResult
+import com.example.util.ColorGapAnalyzer
 import com.example.util.ColorGroupClassifier
 import com.example.util.ColorMatcher
 import com.example.util.ColorUtils
 import com.example.util.NetworkStatusObserver
 import com.example.util.RecreatablePaletteMatch
 import com.example.util.RecreatablePaletteMatcher
+import com.example.util.ShoppingCompanionResult
 import com.example.util.StyleTagHelper
 import com.example.util.WadaColorRegistry
+import com.example.util.WardrobeBackupManager
 import com.example.util.WeatherGarmentMatch
 import com.example.util.WeatherInfo
 import com.example.util.WeatherOutfitAdvisor
 import com.example.util.WeatherService
 import com.example.util.WeatherState
+import com.example.widget.WadaDailyGlanceWidget
+import com.example.widget.WadaWidgetSnapshot
+import com.example.widget.WadaWidgetSnapshotStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
-import kotlinx.coroutines.flow.catch
 import java.io.File
 import java.io.FileOutputStream
 
@@ -79,6 +99,70 @@ class WardrobeViewModel(
     private val _paletteHistory = MutableStateFlow<List<WadaCombination>>(emptyList())
     val paletteHistory: StateFlow<List<WadaCombination>> = _paletteHistory.asStateFlow()
 
+    // User-composed custom palettes + merged catalog (348 historical + user custom)
+    val customPalettes: StateFlow<List<CustomPalette>> = repository.customPalettes
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
+        .stateIn(
+            scope = ioStateScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
+
+    val allAvailablePalettes: StateFlow<List<WadaCombination>> = combine(
+        _wadaCombinations,
+        customPalettes
+    ) { historical, custom ->
+        historical + custom.map { it.toWadaCombination() }
+    }.stateIn(
+        scope = ioStateScope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptyList()
+    )
+
+    // Lookbook saved outfits & wear-calendar log
+    val savedOutfits: StateFlow<List<SavedOutfit>> = repository.savedOutfits
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
+        .stateIn(
+            scope = ioStateScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
+
+    val wearLogEntries: StateFlow<List<WearLogEntry>> = repository.wearLogEntries
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
+        .stateIn(
+            scope = ioStateScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
+
+    // Trip Capsule Packing lists
+    val packingTrips: StateFlow<List<PackingTrip>> = repository.packingTrips
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
+        .stateIn(
+            scope = ioStateScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
+
+    val packingListItems: StateFlow<List<PackingListItem>> = repository.packingListItems
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
+        .stateIn(
+            scope = ioStateScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
+
     // Locally persisted bookmarked palette IDs & resolved combinations (most recently saved first)
     val favoritePaletteIds: StateFlow<Set<Int>> = repository.favoritePaletteIds
         .catch { e ->
@@ -95,7 +179,7 @@ class WardrobeViewModel(
             .catch { e ->
                 if (e !is IllegalStateException) throw e
             },
-        _wadaCombinations
+        allAvailablePalettes
     ) { records, combinations ->
         if (records.isEmpty() || combinations.isEmpty()) {
             emptyList()
@@ -154,51 +238,72 @@ class WardrobeViewModel(
     private val _selectedLanguage = MutableStateFlow(repository.resolveInitialLanguage())
     val selectedLanguage: StateFlow<com.example.util.SupportedLanguage> = _selectedLanguage.asStateFlow()
 
+    // Optional season filter across Closet, Outfit Matching, Daily Inspiration, and Recreatable Palettes
+    private val _activeSeasonFilter = MutableStateFlow(WardrobeSeason.ALL)
+    val activeSeasonFilter: StateFlow<WardrobeSeason> = _activeSeasonFilter.asStateFlow()
+
     /**
-     * Offline-first Closet list: filters by category, favorites, and primary color group directly
-     * inside SQLite Room (`clothing_items` indexes), then applies local Wada perceptual search
-     * and style-tag filtering from cached data with zero network requirement.
+     * SQLite Room-backed stream keyed only by category and primary color group so UI-level toggles
+     * (season, laundry, style tag, search query) don't churn SQLite subscriptions.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
+    private val sqlFilteredClothing = _closetFilter
+        .map { it.category to it.colorGroup }
+        .distinctUntilChanged()
+        .flatMapLatest { (category, colorGroup) ->
+            repository.observeFilteredWardrobe(
+                category = category,
+                colorGroup = colorGroup,
+                query = ""
+            )
+        }
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
+        }
+
+    /**
+     * Offline-first Closet list: filters by category, favorites, primary color group, laundry toggle,
+     * season tag, local Wada perceptual search, and style tags with zero network requirement.
+     */
     val filteredClosetClothing: StateFlow<List<ClothingItem>> = combine(
+        sqlFilteredClothing,
         _closetFilter,
         _wadaColors,
-        _selectedLanguage
-    ) { filter, colors, lang -> Triple(filter, colors, lang) }
-        .flatMapLatest { (filter, colors, lang) ->
-            repository.observeFilteredWardrobe(
-                category = filter.category,
-                colorGroup = filter.colorGroup,
-                query = ""
-            ).combine(MutableStateFlow(Triple(filter, colors, lang))) { dbItems, (activeFilter, wadaList, activeLang) ->
-                dbItems.filter { item ->
-                    val matchesStyle = StyleTagHelper.matchesStyleTag(item, activeFilter.styleTag, wadaList)
-                    val matchesColor = if (activeFilter.colorQuery.isBlank()) {
-                        true
-                    } else {
-                        val localizedGroup = com.example.util.WadaColorLocalizer.translateFamily(
-                            item.colorGroup,
-                            activeLang
-                        )
-                        val directSqlTextMatch = item.wadaColorName.contains(activeFilter.colorQuery, ignoreCase = true) ||
-                            item.colorGroup.contains(activeFilter.colorQuery, ignoreCase = true) ||
-                            localizedGroup.contains(activeFilter.colorQuery, ignoreCase = true) ||
-                            item.hexColor.contains(activeFilter.colorQuery, ignoreCase = true)
-                        directSqlTextMatch || WadaColorRegistry.matchesWadaColorSearch(
-                            item.hexColor,
-                            activeFilter.colorQuery,
-                            wadaList,
-                            language = activeLang
-                        )
-                    }
-                    matchesStyle && matchesColor
-                }
+        _selectedLanguage,
+        _activeSeasonFilter
+    ) { dbItems, activeFilter, wadaList, activeLang, activeSeason ->
+        dbItems.filter { item ->
+            val matchesLaundry = !activeFilter.hideLaundry || !item.inLaundry
+            val matchesSeason = WardrobeSeason.matchesFilter(item, activeSeason)
+            val matchesStyle = StyleTagHelper.matchesStyleTag(item, activeFilter.styleTag, wadaList)
+            val matchesColor = if (activeFilter.colorQuery.isBlank()) {
+                true
+            } else {
+                val localizedGroup = com.example.util.WadaColorLocalizer.translateFamily(
+                    item.colorGroup,
+                    activeLang
+                )
+                val directSqlTextMatch = item.wadaColorName.contains(activeFilter.colorQuery, ignoreCase = true) ||
+                    item.colorGroup.contains(activeFilter.colorQuery, ignoreCase = true) ||
+                    localizedGroup.contains(activeFilter.colorQuery, ignoreCase = true) ||
+                    item.hexColor.contains(activeFilter.colorQuery, ignoreCase = true)
+                directSqlTextMatch || WadaColorRegistry.matchesWadaColorSearch(
+                    item.hexColor,
+                    activeFilter.colorQuery,
+                    wadaList,
+                    language = activeLang
+                )
             }
+            matchesLaundry && matchesSeason && matchesStyle && matchesColor
+        }
+    }
+        .catch { e ->
+            if (e !is IllegalStateException) throw e
         }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
+            scope = ioStateScope,
+            started = SharingStarted.Eagerly,
             initialValue = emptyList()
         )
 
@@ -211,29 +316,64 @@ class WardrobeViewModel(
     val showStartupAskPrompt: StateFlow<Boolean> = _showStartupAskPrompt.asStateFlow()
 
     /**
-     * Sanzo Wada palettes strictly recreatable with the user's current Closet items
-     * (1 distinct item per palette color and 1 item per unique category).
+     * Sanzo Wada palettes strictly recreatable with clean, season-eligible Closet items.
      */
     val recreatablePalettes: StateFlow<List<RecreatablePaletteMatch>> = combine(
         allClothing,
-        _wadaCombinations
-    ) { clothes, combinations ->
-        RecreatablePaletteMatcher.findRecreatablePalettes(clothes, combinations)
+        allAvailablePalettes,
+        _activeSeasonFilter
+    ) { clothes, combinations, season ->
+        RecreatablePaletteMatcher.findRecreatablePalettes(
+            clothes = clothes,
+            combinations = combinations,
+            skipLaundry = true,
+            activeSeason = season
+        )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**
+     * Offline CIELAB Color Gap analysis highlighting missing pigments unlocking the most palettes.
+     */
+    val colorGapAnalysis: StateFlow<ColorGapAnalysisResult> = combine(
+        allClothing,
+        allAvailablePalettes,
+        _wadaColors,
+        _categories,
+        _activeSeasonFilter
+    ) { clothes, combinations, wadaColors, cats, season ->
+        ColorGapAnalyzer.analyzeColorGaps(
+            clothes = clothes,
+            combinations = combinations,
+            wadaColors = wadaColors,
+            availableCategories = cats,
+            activeSeason = season
+        )
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+     .stateIn(
+         scope = viewModelScope,
+         started = SharingStarted.WhileSubscribed(5000),
+         initialValue = ColorGapAnalysisResult(0, emptyList(), emptyList())
+     )
+
+    /**
      * Daily Style Inspiration derived reactively from Sanzo Wada's dictionary, the user's
-     * logged closet colors, and (when opted in) local weather conditions.
-     * Remains null until at least 2 distinct colors are logged in the closet.
+     * clean closet colors, optional season filter, and (when opted in) local weather conditions.
      */
     val dailyInspiration: StateFlow<DailyInspirationState?> = combine(
         allClothing,
-        _wadaCombinations,
-        _weatherState
-    ) { clothes, combinations, weather ->
+        allAvailablePalettes,
+        _weatherState,
+        _activeSeasonFilter
+    ) { clothes, combinations, weather, season ->
         val weatherInfo = (weather as? WeatherState.Ready)?.info
-        computeDailyInspiration(clothes, combinations, weatherInfo = weatherInfo)
+        computeDailyInspiration(
+            clothes = clothes,
+            combinations = combinations,
+            weatherInfo = weatherInfo,
+            activeSeason = season,
+            skipLaundry = true
+        )
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -328,22 +468,46 @@ class WardrobeViewModel(
 
     fun resetClosetFilters() {
         _closetFilter.value = ClosetFilterState(category = _closetFilter.value.category)
+        _activeSeasonFilter.value = WardrobeSeason.ALL
+    }
+
+    fun setSeasonFilter(season: WardrobeSeason) {
+        _activeSeasonFilter.value = season
+    }
+
+    fun setHideLaundryFilter(hideLaundry: Boolean) {
+        _closetFilter.value = _closetFilter.value.copy(hideLaundry = hideLaundry)
+    }
+
+    fun toggleGarmentLaundry(item: ClothingItem) {
+        viewModelScope.launch {
+            repository.setGarmentLaundry(item.id, !item.inLaundry)
+            if (!item.inLaundry && _selectedGarment.value?.id == item.id) {
+                _selectedGarment.value = null
+            }
+        }
     }
 
     /**
      * Deterministically selects today's Daily Style Inspiration from combinations that match
-     * at least 2 distinct colors currently logged in the user's closet.
-     * Only the matched closet colors are included in [DailyInspirationState.displayedColors].
+     * at least 2 distinct colors currently logged in the user's clean/eligible closet.
      */
     fun computeDailyInspiration(
         clothes: List<ClothingItem>,
         combinations: List<WadaCombination>,
         calendar: java.util.Calendar = java.util.Calendar.getInstance(),
-        weatherInfo: WeatherInfo? = null
+        weatherInfo: WeatherInfo? = null,
+        activeSeason: WardrobeSeason = WardrobeSeason.ALL,
+        skipLaundry: Boolean = true
     ): DailyInspirationState? {
         if (combinations.isEmpty()) return null
+        val eligibleClothes = WardrobeSeason.filterEligibleForStyling(
+            clothes = clothes,
+            activeSeason = activeSeason,
+            skipLaundry = skipLaundry
+        )
 
-        val distinctClosetColors = clothes
+        val distinctClosetColors = eligibleClothes
             .map { it.hexColor.trim().uppercase() }
             .filter { it.isNotBlank() }
             .distinct()
@@ -417,7 +581,7 @@ class WardrobeViewModel(
         val chosen = eligiblePool[kotlin.random.Random(dailySeed).nextInt(eligiblePool.size)]
 
         val weatherMatches = if (weatherInfo != null) {
-            WeatherOutfitAdvisor.suggestMatches(clothes, chosen.combination, weatherInfo)
+            WeatherOutfitAdvisor.suggestMatches(eligibleClothes, chosen.combination, weatherInfo)
         } else {
             emptyList()
         }
@@ -585,19 +749,25 @@ class WardrobeViewModel(
     val outfitRecommendations: StateFlow<OutfitRecommendation?> = combine(
         allClothing,
         _selectedGarment,
-        _selectedCombination
-    ) { clothes, selectedGar, combo ->
+        _selectedCombination,
+        _activeSeasonFilter
+    ) { clothes, selectedGar, combo, season ->
         if (combo == null || clothes.isEmpty()) return@combine null
 
-        val baseGarment = selectedGar
+        val eligibleClothes = WardrobeSeason.filterEligibleForStyling(
+            clothes = clothes,
+            activeSeason = season,
+            skipLaundry = true
+        )
+        val baseGarment = selectedGar?.takeIf { !it.inLaundry && WardrobeSeason.matchesFilter(it, season) }
         val baseColor = baseGarment?.hexColor ?: combo.colors.first()
         val baseCategory = baseGarment?.category ?: "Tops"
 
         // Exclude the selected item from candidates
         val eligibleCandidates = if (baseGarment != null) {
-            clothes.filter { it.id != baseGarment.id }
+            eligibleClothes.filter { it.id != baseGarment.id }
         } else {
-            clothes
+            eligibleClothes
         }
 
         // Divide candidates by category
@@ -606,14 +776,8 @@ class WardrobeViewModel(
         val shoes = eligibleCandidates.filter { it.category == "Shoes" }
         val accessories = eligibleCandidates.filter { it.category == "Accessories" }
 
-        // We want to match colors relative to the combination
         val paletteColors = combo.colors
 
-        // To assign coordinates, we pair colors
-        // For example, if we have combo.colors [Color0, Color1, Color2]
-        // Color0 -> Primary
-        // Color1 -> Secondary
-        // Color2 -> Tertiary
         val matchedTops = if (baseCategory == "Tops" && baseGarment != null) {
             baseGarment
         } else {
@@ -652,12 +816,15 @@ class WardrobeViewModel(
     private fun findClosestInList(items: List<ClothingItem>, targetHex: String): ClothingItem? {
         if (items.isEmpty()) return null
         var closest: ClothingItem? = null
-        var minDistance = Double.MAX_VALUE
+        var minEffectiveScore = Double.MAX_VALUE
 
         for (item in items) {
             val dist = ColorMatcher.calculateDeltaEFromHex(item.hexColor, targetHex)
-            if (dist < minDistance) {
-                minDistance = dist
+            // Gently nudge less-worn garments forward among perceptually similar pieces
+            val wearPenalty = item.wearCount.coerceAtMost(10) * 0.45
+            val effectiveScore = dist + wearPenalty
+            if (effectiveScore < minEffectiveScore) {
+                minEffectiveScore = effectiveScore
                 closest = item
             }
         }
@@ -987,6 +1154,8 @@ class WardrobeViewModel(
         newHexColor: String,
         rotationDegrees: Int,
         thermalType: String = item.thermalType,
+        inLaundry: Boolean = item.inLaundry,
+        seasonsCsv: String = item.seasonsCsv,
         onComplete: () -> Unit = {}
     ) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -998,6 +1167,7 @@ class WardrobeViewModel(
                     "LIGHT" -> "LIGHT"
                     else -> ""
                 }
+                val normalizedSeasons = WardrobeSeason.toCsv(WardrobeSeason.parseCsv(seasonsCsv))
                 var finalPath = item.filePath
 
                 if (normalizedRotation != 0 && item.filePath.isNotBlank()) {
@@ -1044,7 +1214,9 @@ class WardrobeViewModel(
                     filePath = finalPath,
                     colorGroup = updatedColorGroup,
                     thermalType = normalizedThermal,
-                    wadaColorName = updatedWadaLabel
+                    wadaColorName = updatedWadaLabel,
+                    inLaundry = inLaundry,
+                    seasonsCsv = normalizedSeasons
                 )
 
                 val updatedItem = item.copy(
@@ -1052,11 +1224,17 @@ class WardrobeViewModel(
                     filePath = finalPath,
                     colorGroup = updatedColorGroup,
                     thermalType = normalizedThermal,
-                    wadaColorName = updatedWadaLabel
+                    wadaColorName = updatedWadaLabel,
+                    inLaundry = inLaundry,
+                    seasonsCsv = normalizedSeasons
                 )
                 if (_selectedGarment.value?.id == item.id) {
-                    _selectedGarment.value = updatedItem
-                    matchWadaAndRecommend(updatedItem)
+                    if (inLaundry) {
+                        _selectedGarment.value = null
+                    } else {
+                        _selectedGarment.value = updatedItem
+                        matchWadaAndRecommend(updatedItem)
+                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -1065,6 +1243,296 @@ class WardrobeViewModel(
                     onComplete()
                 }
             }
+        }
+    }
+
+    // --- Lookbook & Wear Log ---
+
+    fun saveCurrentOutfitToLookbook(
+        name: String,
+        occasion: String,
+        harmonyScore: Int,
+        recommendation: OutfitRecommendation?,
+        combo: WadaCombination?
+    ) {
+        val activeCombo = recommendation?.combination ?: combo ?: return
+        val resolvedTitle = name.trim().ifBlank { activeCombo.name }
+        val resolvedOccasion = occasion.trim().ifBlank { "Casual" }
+        viewModelScope.launch {
+            repository.insertSavedOutfit(
+                SavedOutfit(
+                    name = resolvedTitle,
+                    occasion = resolvedOccasion,
+                    topId = recommendation?.top?.id,
+                    bottomId = recommendation?.bottom?.id,
+                    shoesId = recommendation?.shoes?.id,
+                    accessoryId = recommendation?.accessory?.id,
+                    paletteId = activeCombo.id,
+                    paletteName = activeCombo.name,
+                    paletteColorsCsv = activeCombo.colors.joinToString(","),
+                    harmonyScore = harmonyScore.coerceIn(0, 100)
+                )
+            )
+        }
+    }
+
+    fun applySavedOutfit(outfit: SavedOutfit) {
+        val all = allClothing.value
+        val palette = allAvailablePalettes.value.firstOrNull { it.id == outfit.paletteId }
+            ?: WadaCombination(
+                id = outfit.paletteId,
+                name = outfit.paletteName,
+                colors = outfit.paletteColorsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() },
+                part = if (outfit.paletteId > CustomPalette.CUSTOM_PALETTE_ID_OFFSET) {
+                    CustomPalette.CUSTOM_PALETTE_PART
+                } else 1,
+                description = outfit.paletteName
+            )
+        _selectedCombination.value = palette
+        recordPaletteExploration(palette)
+        val anchor = listOfNotNull(outfit.topId, outfit.bottomId, outfit.shoesId, outfit.accessoryId)
+            .firstNotNullOfOrNull { id -> all.firstOrNull { it.id == id && !it.inLaundry } }
+        _selectedGarment.value = anchor
+    }
+
+    fun logWornToday(
+        recommendation: OutfitRecommendation?,
+        combo: WadaCombination?,
+        savedOutfit: SavedOutfit? = null,
+        titleOverride: String? = null,
+        occasion: String = ""
+    ) {
+        val ids = if (savedOutfit != null) {
+            listOfNotNull(savedOutfit.topId, savedOutfit.bottomId, savedOutfit.shoesId, savedOutfit.accessoryId)
+        } else {
+            listOfNotNull(
+                recommendation?.top?.id,
+                recommendation?.bottom?.id,
+                recommendation?.shoes?.id,
+                recommendation?.accessory?.id,
+                _selectedGarment.value?.id
+            ).distinct()
+        }
+        val activeCombo = recommendation?.combination ?: combo
+        val title = titleOverride?.trim()?.takeIf { it.isNotEmpty() }
+            ?: savedOutfit?.name
+            ?: activeCombo?.name
+            ?: "Wada Look"
+        val resolvedPaletteId = savedOutfit?.paletteId ?: activeCombo?.id
+        val resolvedOccasion = occasion.ifBlank { savedOutfit?.occasion ?: "" }
+
+        viewModelScope.launch {
+            repository.recordWornToday(
+                garmentIds = ids,
+                savedOutfitId = savedOutfit?.id,
+                outfitTitle = title,
+                paletteId = resolvedPaletteId,
+                occasion = resolvedOccasion
+            )
+        }
+    }
+
+    fun deleteSavedOutfit(id: Int) {
+        viewModelScope.launch {
+            repository.deleteSavedOutfit(id)
+        }
+    }
+
+    // --- Shopping Companion ---
+
+    fun analyzeShoppingCandidate(candidateHex: String): ShoppingCompanionResult {
+        return ColorGapAnalyzer.analyzeShoppingCandidate(
+            candidateHex = candidateHex,
+            clothes = allClothing.value,
+            combinations = allAvailablePalettes.value,
+            wadaColors = _wadaColors.value,
+            availableCategories = _categories.value,
+            activeSeason = _activeSeasonFilter.value
+        )
+    }
+
+    // --- Custom User Palettes ---
+
+    fun createCustomPalette(name: String, colors: List<String>, notes: String = "") {
+        val cleanColors = colors
+            .map { ColorUtils.toHexString(ColorUtils.parseSafeColor(it)).uppercase() }
+            .distinct()
+            .take(4)
+        if (cleanColors.size < 2) return
+        val cleanName = name.trim().ifBlank { "Custom ${cleanColors.joinToString(" • ")}" }
+        viewModelScope.launch {
+            val rawId = repository.insertCustomPalette(
+                CustomPalette(
+                    name = cleanName,
+                    colorsCsv = cleanColors.joinToString(","),
+                    notes = notes.trim()
+                )
+            ).toInt()
+            val combo = CustomPalette(
+                id = rawId,
+                name = cleanName,
+                colorsCsv = cleanColors.joinToString(","),
+                notes = notes.trim()
+            ).toWadaCombination()
+            _selectedCombination.value = combo
+            recordPaletteExploration(combo)
+        }
+    }
+
+    fun applyCustomPalette(customPalette: CustomPalette) {
+        val combo = customPalette.toWadaCombination()
+        _selectedCombination.value = combo
+        recordPaletteExploration(combo)
+    }
+
+    fun deleteCustomPalette(rawId: Int) {
+        viewModelScope.launch {
+            repository.deleteCustomPalette(rawId)
+            val removedComboId = CustomPalette.CUSTOM_PALETTE_ID_OFFSET + rawId
+            if (_selectedCombination.value?.id == removedComboId) {
+                _selectedCombination.value = _wadaCombinations.value.firstOrNull()
+            }
+        }
+    }
+
+    // --- Trip Capsule Packing ---
+
+    fun previewTripCapsule(
+        days: Int,
+        season: WardrobeSeason,
+        targetPalette: WadaCombination?
+    ): CapsulePackingPlan {
+        return CapsulePackingBuilder.buildTripCapsule(
+            clothes = allClothing.value,
+            combinations = allAvailablePalettes.value,
+            days = days,
+            activeSeason = season,
+            targetPalette = targetPalette
+        )
+    }
+
+    fun buildAndSaveTripCapsule(
+        name: String,
+        days: Int,
+        season: WardrobeSeason,
+        targetPalette: WadaCombination?
+    ) {
+        val clampedDays = days.coerceIn(3, 7)
+        val plan = previewTripCapsule(clampedDays, season, targetPalette)
+        if (plan.selectedItems.isEmpty()) return
+        val tripTitle = name.trim().ifBlank { "${clampedDays}-Day Capsule" }
+
+        viewModelScope.launch {
+            val tripId = repository.insertPackingTrip(
+                PackingTrip(
+                    name = tripTitle,
+                    days = clampedDays,
+                    seasonTag = season.code,
+                    targetPaletteId = targetPalette?.id,
+                    estimatedOutfitsCount = plan.distinctOutfitCount
+                )
+            ).toInt()
+            repository.insertPackingItems(plan.toPackingListItems(tripId, _wadaColors.value))
+        }
+    }
+
+    fun togglePackingItemPacked(item: PackingListItem) {
+        viewModelScope.launch {
+            repository.togglePackingItemPacked(item.id, !item.isPacked)
+        }
+    }
+
+    fun deletePackingTrip(tripId: Int) {
+        viewModelScope.launch {
+            repository.deletePackingTrip(tripId)
+        }
+    }
+
+    // --- Local Backup & Restore (.zip) ---
+
+    fun exportWardrobeBackup(
+        context: Context,
+        uri: Uri,
+        onComplete: (Result<BackupInspectSummary>) -> Unit
+    ) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = runCatching {
+                WardrobeBackupManager.exportBackupToUri(context, uri, repository)
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onComplete(result)
+            }
+        }
+    }
+
+    fun inspectWardrobeBackup(
+        context: Context,
+        uri: Uri,
+        onComplete: (Result<BackupInspectSummary>) -> Unit
+    ) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = runCatching {
+                WardrobeBackupManager.inspectBackupUri(context, uri)
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onComplete(result)
+            }
+        }
+    }
+
+    fun importWardrobeBackup(
+        context: Context,
+        uri: Uri,
+        replaceExisting: Boolean,
+        onComplete: (Result<BackupRestoreResult>) -> Unit
+    ) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val result = runCatching {
+                val restored = WardrobeBackupManager.importBackupUri(
+                    context = context,
+                    uri = uri,
+                    repository = repository,
+                    replaceExisting = replaceExisting
+                )
+                _categories.value = repository.getCategories()
+                _themeSetting.value = repository.getThemeSetting()
+                _monetMode.value = repository.getMonetMode()
+                _showStartupAskPrompt.value = repository.getShowStartupAskPrompt()
+                restored
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                onComplete(result)
+            }
+        }
+    }
+
+    // --- Home Screen Glance Widget Sync ---
+
+    fun syncWidgetSnapshot(context: Context) {
+        val daily = dailyInspiration.value
+        val activeCombo = daily?.combination
+            ?: _selectedCombination.value
+            ?: allAvailablePalettes.value.firstOrNull()
+            ?: return
+        val colors = daily?.displayedColors?.takeIf { it.isNotEmpty() } ?: activeCombo.colors
+        val cal = java.util.Calendar.getInstance()
+        val dateKey = String.format(
+            java.util.Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        )
+        val snapshot = WadaWidgetSnapshot(
+            paletteId = activeCombo.id,
+            paletteName = activeCombo.name,
+            colors = colors.take(4),
+            dateKey = dateKey,
+            hasClosetInspiration = daily != null
+        )
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            WadaWidgetSnapshotStore.save(context, snapshot)
+            WadaDailyGlanceWidget.requestUpdate(context)
         }
     }
 
@@ -1128,7 +1596,15 @@ data class ClosetFilterState(
     val category: String = "All",
     val colorGroup: String = "All",
     val colorQuery: String = "",
-    val styleTag: String = "All Styles"
+    val styleTag: String = "All Styles",
+    val hideLaundry: Boolean = false
+)
+
+private data class QuadFilterParams(
+    val filter: ClosetFilterState,
+    val colors: List<WadaColor>,
+    val language: com.example.util.SupportedLanguage,
+    val season: WardrobeSeason
 )
 
 data class DailyInspirationState(

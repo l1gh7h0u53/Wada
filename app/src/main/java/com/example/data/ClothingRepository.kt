@@ -16,7 +16,10 @@ class ClothingRepository(
     private val clothingDao: ClothingDao,
     private val context: Context,
     private val localCacheDao: LocalCacheDao = AppDatabase.getDatabase(context).localCacheDao(),
-    private val favoritePaletteDao: FavoritePaletteDao = AppDatabase.getDatabase(context).favoritePaletteDao()
+    private val favoritePaletteDao: FavoritePaletteDao = AppDatabase.getDatabase(context).favoritePaletteDao(),
+    private val savedOutfitDao: SavedOutfitDao = AppDatabase.getDatabase(context).savedOutfitDao(),
+    private val customPaletteDao: CustomPaletteDao = AppDatabase.getDatabase(context).customPaletteDao(),
+    private val packingTripDao: PackingTripDao = AppDatabase.getDatabase(context).packingTripDao()
 ) {
     val allClothing: Flow<List<ClothingItem>> = clothingDao.getAllClothing()
 
@@ -24,6 +27,16 @@ class ClothingRepository(
 
     val favoritePaletteIds: Flow<Set<Int>> = favoritePaletteRecords
         .map { rows -> rows.map { it.combinationId }.toSet() }
+
+    val savedOutfits: Flow<List<SavedOutfit>> = savedOutfitDao.observeSavedOutfits()
+
+    val wearLogEntries: Flow<List<WearLogEntry>> = savedOutfitDao.observeWearLog()
+
+    val customPalettes: Flow<List<CustomPalette>> = customPaletteDao.observeCustomPalettes()
+
+    val packingTrips: Flow<List<PackingTrip>> = packingTripDao.observeTrips()
+
+    val packingListItems: Flow<List<PackingListItem>> = packingTripDao.observeAllPackingItems()
 
     val colorGroupCounts: Flow<Map<String, Int>> = clothingDao.getColorGroupCounts()
         .map { rows -> rows.associate { it.colorGroup to it.itemCount } }
@@ -57,6 +70,14 @@ class ClothingRepository(
         }
     }
 
+    suspend fun insertClothingReturningId(item: ClothingItem): Long = withContext(Dispatchers.IO) {
+        clothingDao.insertClothingReturningId(item)
+    }
+
+    suspend fun getAllClothingOnce(): List<ClothingItem> = withContext(Dispatchers.IO) {
+        clothingDao.getAllClothingOnce()
+    }
+
     suspend fun deleteClothing(id: Int) {
         withContext(Dispatchers.IO) {
             clothingDao.deleteClothingById(id)
@@ -66,6 +87,134 @@ class ClothingRepository(
     suspend fun toggleFavorite(id: Int, isFavorite: Boolean) {
         withContext(Dispatchers.IO) {
             clothingDao.updateFavorite(id, isFavorite)
+        }
+    }
+
+    suspend fun setGarmentLaundry(id: Int, inLaundry: Boolean) {
+        withContext(Dispatchers.IO) {
+            clothingDao.updateLaundryStatus(id, inLaundry)
+        }
+    }
+
+    suspend fun setGarmentSeasons(id: Int, seasonsCsv: String) {
+        withContext(Dispatchers.IO) {
+            clothingDao.updateSeasonsCsv(id, seasonsCsv)
+        }
+    }
+
+    suspend fun recordWornToday(
+        garmentIds: List<Int>,
+        savedOutfitId: Int? = null,
+        outfitTitle: String,
+        paletteId: Int? = null,
+        occasion: String = "",
+        wornAtMillis: Long = System.currentTimeMillis()
+    ): Long = withContext(Dispatchers.IO) {
+        val cleanIds = garmentIds.distinct().filter { it > 0 }
+        if (cleanIds.isNotEmpty()) {
+            clothingDao.incrementWearForIds(cleanIds, wornAtMillis)
+        }
+        if (savedOutfitId != null && savedOutfitId > 0) {
+            savedOutfitDao.incrementOutfitWear(savedOutfitId, wornAtMillis)
+        }
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = wornAtMillis }
+        val dateKey = String.format(
+            java.util.Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        )
+        savedOutfitDao.insertWearLogEntry(
+            WearLogEntry(
+                wornAtMillis = wornAtMillis,
+                dateKey = dateKey,
+                savedOutfitId = savedOutfitId,
+                outfitTitle = outfitTitle,
+                paletteId = paletteId,
+                garmentIdsCsv = cleanIds.joinToString(","),
+                occasion = occasion
+            )
+        )
+    }
+
+    suspend fun insertSavedOutfit(outfit: SavedOutfit): Long = withContext(Dispatchers.IO) {
+        savedOutfitDao.insertSavedOutfit(outfit)
+    }
+
+    suspend fun getSavedOutfitsOnce(): List<SavedOutfit> = withContext(Dispatchers.IO) {
+        savedOutfitDao.getSavedOutfitsOnce()
+    }
+
+    suspend fun deleteSavedOutfit(id: Int) {
+        withContext(Dispatchers.IO) {
+            savedOutfitDao.deleteSavedOutfitById(id)
+        }
+    }
+
+    suspend fun getWearLogOnce(): List<WearLogEntry> = withContext(Dispatchers.IO) {
+        savedOutfitDao.getWearLogOnce()
+    }
+
+    suspend fun insertWearLogEntry(entry: WearLogEntry): Long = withContext(Dispatchers.IO) {
+        savedOutfitDao.insertWearLogEntry(entry)
+    }
+
+    suspend fun insertCustomPalette(palette: CustomPalette): Long = withContext(Dispatchers.IO) {
+        customPaletteDao.insertCustomPalette(palette)
+    }
+
+    suspend fun getCustomPalettesOnce(): List<CustomPalette> = withContext(Dispatchers.IO) {
+        customPaletteDao.getCustomPalettesOnce()
+    }
+
+    suspend fun deleteCustomPalette(rawId: Int) {
+        withContext(Dispatchers.IO) {
+            customPaletteDao.deleteCustomPaletteById(rawId)
+            favoritePaletteDao.deleteFavoriteById(CustomPalette.CUSTOM_PALETTE_ID_OFFSET + rawId)
+        }
+    }
+
+    suspend fun insertPackingTrip(trip: PackingTrip): Long = withContext(Dispatchers.IO) {
+        packingTripDao.insertTrip(trip)
+    }
+
+    suspend fun insertPackingItems(items: List<PackingListItem>) {
+        withContext(Dispatchers.IO) {
+            packingTripDao.insertPackingItems(items)
+        }
+    }
+
+    suspend fun getPackingTripsOnce(): List<PackingTrip> = withContext(Dispatchers.IO) {
+        packingTripDao.getTripsOnce()
+    }
+
+    suspend fun getAllPackingItemsOnce(): List<PackingListItem> = withContext(Dispatchers.IO) {
+        packingTripDao.getAllPackingItemsOnce()
+    }
+
+    suspend fun togglePackingItemPacked(itemId: Int, isPacked: Boolean) {
+        withContext(Dispatchers.IO) {
+            packingTripDao.updateItemPacked(itemId, isPacked)
+        }
+    }
+
+    suspend fun deletePackingTrip(tripId: Int) {
+        withContext(Dispatchers.IO) {
+            packingTripDao.deleteItemsForTrip(tripId)
+            packingTripDao.deleteTripById(tripId)
+        }
+    }
+
+    suspend fun clearAllUserWardrobeData() {
+        withContext(Dispatchers.IO) {
+            clothingDao.deleteAllClothing()
+            savedOutfitDao.deleteAllSavedOutfits()
+            savedOutfitDao.deleteAllWearLogEntries()
+            customPaletteDao.deleteAllCustomPalettes()
+            favoritePaletteDao.clearFavorites()
+            packingTripDao.deleteAllPackingItems()
+            packingTripDao.deleteAllTrips()
         }
     }
 
@@ -100,8 +249,18 @@ class ClothingRepository(
         }
     }
 
+    suspend fun upsertFavoritePaletteRecord(record: FavoritePalette) {
+        withContext(Dispatchers.IO) {
+            favoritePaletteDao.insertFavorite(record)
+        }
+    }
+
     suspend fun getFavoritePaletteIdsOnce(): List<Int> = withContext(Dispatchers.IO) {
         favoritePaletteDao.getFavoriteIdsOnce()
+    }
+
+    suspend fun getFavoritePaletteRecordsOnce(): List<FavoritePalette> = withContext(Dispatchers.IO) {
+        favoritePaletteDao.getFavoriteRecordsOnce()
     }
 
     suspend fun updateClothingColorAndPath(
@@ -110,7 +269,9 @@ class ClothingRepository(
         filePath: String,
         colorGroup: String,
         thermalType: String,
-        wadaColorName: String
+        wadaColorName: String,
+        inLaundry: Boolean = false,
+        seasonsCsv: String = ""
     ) {
         withContext(Dispatchers.IO) {
             clothingDao.updateColorAndFilePath(
@@ -119,7 +280,9 @@ class ClothingRepository(
                 filePath = filePath,
                 colorGroup = colorGroup,
                 thermalType = thermalType,
-                wadaColorName = wadaColorName
+                wadaColorName = wadaColorName,
+                inLaundry = inLaundry,
+                seasonsCsv = seasonsCsv
             )
         }
     }

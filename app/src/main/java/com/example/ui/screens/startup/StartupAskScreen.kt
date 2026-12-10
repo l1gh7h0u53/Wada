@@ -228,7 +228,7 @@ fun StartupAskScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Shared Preview Swatches + Hero Copy
                 val displayPreviewHexes = remember(previewPaletteHexes) {
@@ -405,23 +405,43 @@ fun StartupAskScreen(
                     startPaneWeight = 0.44f,
                     allowTabletopSplit = true,
                     singlePaneContent = {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val viewportHeight = maxHeight
                             Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                heroHeaderBlock()
-                                Spacer(modifier = Modifier.height(16.dp))
-                                choicesBlock()
+                                // Keep the prompt and three choice pills centered in the middle of the screen
+                                // while still scrolling cleanly on compact or split-screen viewports.
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = viewportHeight),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Spacer(modifier = Modifier.height(0.dp))
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("startup_ask_center_group")
+                                    ) {
+                                        heroHeaderBlock()
+                                        Spacer(modifier = Modifier.height(18.dp))
+                                        choicesBlock()
+                                    }
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        bottomHintPill()
+                                    }
+                                }
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            bottomHintPill()
                         }
                     },
                     startPane = {

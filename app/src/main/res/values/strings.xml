@@ -466,4 +466,136 @@
     <string name="a11y_announce_palette_bookmarked">Saved Palette %1$s to favorites</string>
     <string name="a11y_announce_palette_unbookmarked">Removed Palette %1$s from favorites</string>
     <string name="a11y_announce_favorites_filter">Showing %1$s favorite palettes</string>
+
+    <!-- Glance Widget -->
+    <string name="widget_daily_title">Wada Daily Palette</string>
+    <string name="widget_daily_description">Shows today\'s offline Sanzo Wada palette inspiration and opens Outfit Canvas.</string>
+    <string name="widget_daily_header">TODAY\'S WADA</string>
+    <string name="widget_palette_badge">NO. %1$s</string>
+    <string name="widget_custom_palette_badge">CUSTOM %1$s</string>
+    <string name="widget_subtitle_closet_ready">Matches your closet • Tap to style</string>
+    <string name="widget_subtitle_tap_to_style">Tap to open Outfit Canvas</string>
+
+    <!-- Seasons & Laundry -->
+    <string name="season_all">All Seasons</string>
+    <string name="season_spring">Spring</string>
+    <string name="season_summer">Summer</string>
+    <string name="season_autumn">Autumn</string>
+    <string name="season_winter">Winter</string>
+    <string name="laundry_in_laundry">In Laundry</string>
+    <string name="laundry_clean">Clean</string>
+    <string name="laundry_hide_toggle">Clean only</string>
+    <string name="laundry_toggle_tooltip">Toggle laundry status</string>
+    <string name="edit_garment_laundry_title">Laundry Status</string>
+    <string name="edit_garment_laundry_desc">Items in laundry are skipped when matching outfits and palettes</string>
+    <string name="edit_garment_seasons_title">Seasons</string>
+    <string name="edit_garment_seasons_hint">Leave unselected for all-season versatility</string>
+    <string name="garment_wear_count_badge">%1$s worn</string>
+
+    <!-- Lookbook & Wear Calendar -->
+    <string name="lookbook_title">Lookbook &amp; Wear Log</string>
+    <string name="lookbook_subtitle">Pinned outfit recipes and local wear history</string>
+    <string name="lookbook_tab_saved">Saved Looks (%1$s)</string>
+    <string name="lookbook_tab_calendar">Wear Log (%1$s)</string>
+    <string name="lookbook_save_look_btn">Save Look</string>
+    <string name="lookbook_wore_today_btn">Wore Today</string>
+    <string name="lookbook_open_btn">Lookbook</string>
+    <string name="lookbook_apply_btn">Wear / Style</string>
+    <string name="lookbook_save_dialog_title">Save Outfit to Lookbook</string>
+    <string name="lookbook_name_label">Look Name</string>
+    <string name="lookbook_name_placeholder">e.g. Crisp Indigo Studio</string>
+    <string name="lookbook_occasion_label">Occasion</string>
+    <string name="occasion_all">All</string>
+    <string name="occasion_casual">Casual</string>
+    <string name="occasion_work">Work</string>
+    <string name="occasion_weekend">Weekend</string>
+    <string name="occasion_rainy_day">Rainy Day</string>
+    <string name="occasion_formal">Formal</string>
+    <string name="lookbook_empty_title">No Saved Looks Yet</string>
+    <string name="lookbook_empty_body">Match an outfit on Outfit Canvas and tap Save Look to pin it for Work, Weekend, or Rainy Days.</string>
+    <string name="wear_log_empty_title">No Wear History Logged</string>
+    <string name="wear_log_empty_body">Tap Wore Today on Outfit Canvas or a saved look to track wears and gently rotate least-worn garments.</string>
+    <string name="toast_outfit_saved">Saved look to Lookbook</string>
+    <string name="toast_wore_today_logged">Logged today\'s wear offline</string>
+
+    <!-- Color Gap Analyzer & Shopping Companion -->
+    <string name="gap_shopping_title">Capsule Gaps &amp; Shop Check</string>
+    <string name="gap_shopping_subtitle">100% offline CIELAB wardrobe math</string>
+    <string name="gap_tab_gaps">Color Gaps</string>
+    <string name="gap_tab_shopping">Shop Check</string>
+    <string name="gap_current_recreatable">%1$s recreatable palettes right now</string>
+    <string name="gap_single_section_title">TOP MISSING COLORS</string>
+    <string name="gap_unlock_line">Adding %1$s unlocks %2$s more Wada palettes</string>
+    <string name="gap_suggested_categories">Best in: %1$s</string>
+    <string name="gap_pair_section_title">2-COLOR UNLOCK PAIRS</string>
+    <string name="gap_pair_unlock_line">%1$s + %2$s unlocks %3$s palettes</string>
+    <string name="gap_empty_body">Add at least a few garments across 2+ categories to uncover missing Wada pigment unlocks.</string>
+    <string name="shopping_question_title">Will this match my closet?</string>
+    <string name="shopping_pick_photo">Pick Photo</string>
+    <string name="shopping_camera_check">Camera Snap</string>
+    <string name="shopping_pick_wada">Wada Pigment</string>
+    <string name="shopping_hex_label">Candidate Hex</string>
+    <string name="shopping_verdict_great">Strong Closet Match</string>
+    <string name="shopping_verdict_good">Good Closet Pairing</string>
+    <string name="shopping_verdict_low">Limited Closet Pairing</string>
+    <string name="shopping_stats_line">%1$s closet pieces pair • %2$s Wada palettes • +%3$s new unlocks</string>
+    <string name="shopping_best_cat_hint">Best category to buy: %1$s</string>
+    <string name="shopping_pairing_pieces">PAIRING CLOSET PIECES</string>
+
+    <!-- Trip Capsule Packing -->
+    <string name="packing_title">Trip Capsule Packing</string>
+    <string name="packing_subtitle">Combinatorial offline capsule builder</string>
+    <string name="packing_trip_name_label">Trip Name</string>
+    <string name="packing_trip_name_placeholder">e.g. Kyoto 4-Day</string>
+    <string name="packing_days_label">Trip Length: %1$s days</string>
+    <string name="packing_target_palette_label">Target Palette (Optional)</string>
+    <string name="packing_any_palette">Auto Best Harmony</string>
+    <string name="packing_preview_summary">%1$s clean garments • %2$s high-harmony outfits</string>
+    <string name="packing_generate_save_btn">Build &amp; Save List</string>
+    <string name="packing_saved_trips_title">SAVED PACKING LISTS</string>
+    <string name="packing_progress_format">%1$s / %2$s packed</string>
+    <string name="packing_daily_outfits_title">CAPSULE OUTFIT COMBINATIONS</string>
+    <string name="packing_empty_closet">Add clean garments across categories to build an offline trip capsule.</string>
+    <string name="toast_packing_saved">Saved offline packing checklist</string>
+
+    <!-- Custom Palettes & Pro Exports -->
+    <string name="custom_palette_title">Custom Palette Studio</string>
+    <string name="custom_palette_subtitle">Compose 2–4 swatch combinations offline</string>
+    <string name="custom_palette_name_label">Palette Title</string>
+    <string name="custom_palette_name_placeholder">e.g. Terracotta &amp; Slate</string>
+    <string name="custom_palette_notes_label">Notes (Optional)</string>
+    <string name="custom_palette_add_wada">Add from 143 Wada Colors</string>
+    <string name="custom_palette_add_hex">Add Custom Hex</string>
+    <string name="custom_palette_save_btn">Save &amp; Apply Palette</string>
+    <string name="custom_palette_saved_section">YOUR CUSTOM PALETTES (%1$s)</string>
+    <string name="custom_palette_create_btn">New Custom</string>
+    <string name="toast_custom_palette_saved">Saved custom palette</string>
+    <string name="export_formats_title">Offline Design Exports</string>
+    <string name="export_format_png">PNG Sheet</string>
+    <string name="export_format_aco">Photoshop .ACO</string>
+    <string name="export_format_ase">Adobe .ASE</string>
+    <string name="export_format_svg">SVG Vector</string>
+    <string name="export_format_css">CSS Vars</string>
+    <string name="export_format_compose">Compose Kotlin</string>
+    <string name="export_copy_tokens">Copy Code</string>
+    <string name="toast_tokens_copied">Copied %1$s tokens to clipboard</string>
+
+    <!-- Closet Planning Hub & Settings Backup/Restore -->
+    <string name="closet_hub_gaps_pill">Color Gaps</string>
+    <string name="closet_hub_shop_pill">Shop Check</string>
+    <string name="closet_hub_packing_pill">Trip Pack</string>
+    <string name="closet_hub_custom_palette_pill">Custom Palette</string>
+    <string name="settings_section_backup">LOCAL BACKUP &amp; RESTORE</string>
+    <string name="settings_backup_title">Wardrobe Archive (.zip)</string>
+    <string name="settings_backup_desc">Export or restore garments, photos, saved outfits, wear log, custom palettes, and packing lists offline.</string>
+    <string name="settings_backup_export_btn">Export .zip</string>
+    <string name="settings_backup_import_btn">Import .zip</string>
+    <string name="backup_restore_dialog_title">Restore Wardrobe Backup</string>
+    <string name="backup_restore_summary_counts">%1$s garments • %2$s photos • %3$s saved looks • %4$s custom palettes • %5$s trips</string>
+    <string name="backup_restore_question">How should existing wardrobe data on this device be handled?</string>
+    <string name="backup_restore_merge_btn">Merge with Existing</string>
+    <string name="backup_restore_replace_btn">Replace All</string>
+    <string name="toast_backup_exported">Exported %1$s garments &amp; %2$s photos</string>
+    <string name="toast_backup_imported">Restored %1$s garments &amp; %2$s saved looks</string>
+    <string name="toast_backup_error">Could not process backup archive</string>
 </resources>

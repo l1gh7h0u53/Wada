@@ -12,34 +12,45 @@
 
 ## 📖 Overview
 
-**Wada** bridges historical color theory and modern sartorial styling. Built on top of **Sanzo Wada’s 348 avant-garde color combinations** from 1930s Japan, Wada analyzes your real wardrobe pieces using perceptual **CIELAB $\Delta E$ color science** to build dynamically harmonized outfits.
+**Wada** bridges historical color theory and modern sartorial styling—100% offline. Built on top of **Sanzo Wada’s 348 avant-garde color combinations** from 1930s Japan, Wada analyzes your real wardrobe pieces using perceptual **CIELAB $\Delta E$ color science** to build dynamically harmonized outfits, plan trip capsules, track wears, and uncover wardrobe color gaps.
 
-Whether you're pairing daily outfits or exporting print-ready palettes for external design tools (Figma, Canva, Procreate), Wada delivers a zen, modern Material 3 experience rooted in traditional Japanese color aesthetics.
+Whether you're pairing daily outfits, shopping in-store, or exporting print-ready and digital swatches for external design tools (Figma, Canva, Procreate, Photoshop, Illustrator, CSS, Jetpack Compose), Wada delivers a zen, adaptive Material 3 experience rooted in traditional Japanese color aesthetics.
 
 ---
 
 ## ✨ Key Features
 
-### 🎨 1930s Sanzo Wada Color Engine
-* **Authentic 348 Palette Catalog**: Complete catalog of combinations from *Haishoku Sōkan* (配配色総鑑), spanning 2-color, 3-color, and 4-color palettes (Parts 1–3).
+### 🎨 1930s Sanzo Wada Color Engine & Custom Palettes
+* **Authentic 348 Palette Catalog**: Complete catalog of combinations from *Haishoku Sōkan* (配色総鑑), spanning 2-color, 3-color, and 4-color palettes (Parts 1–3).
+* **Custom User Palettes**: Compose and save your own 2–4 swatch Wada-inspired combinations (picking from the 143 traditional colors, closet items, or custom hex codes) that can be browsed, bookmarked, applied, and exported alongside the 348 historical palettes.
 * **Traditional Color Registry**: Every swatch is mapped with its English name, Japanese Romaji, Kanji, and Hex code (e.g., *Uguisucha* • 鶯茶 `#6B6B47`, *Shinshu* • 眞朱 `#AB4B38`, *Asagi* • 浅葱 `#33A3A1`).
 * **CIELAB $\Delta E$ Color Science**: Accurate garment color matching using perceptual Delta-E distance calculation to pair physical clothing with Wada’s historical swatches.
 
-### 👔 Match & Outfit Canvas
-* **Dynamic Outfit Harmonization**: Automatically suggests top-matching Wada palettes based on selected wardrobe garments.
-* **Interactive Stacking Canvas**: Drag, swap, or reassign garments to individual color slots within a selected palette.
+### 👔 Match, Outfit Canvas & Lookbook
+* **Dynamic Outfit Harmonization**: Automatically suggests top-matching clean garments based on your selected Wada palette and optional Season filter.
+* **Saved Outfits & Wear Calendar (Lookbook)**: Pin and name exact outfit combinations (Top + Bottom + Shoes + Accessory, paired palette ID, and harmony score) for occasions like *Casual*, *Work*, *Weekend*, *Rainy Day*, or *Formal*.
+* **Wear Log & Rotation Nudge**: One-tap **Wore Today** logging increments garment and outfit wear counts locally in Room, records dated wear history, and gently favors least-worn clean garments during outfit matching.
 * **Score & Harmony Breakdown**: Live calculations of overall outfit harmony percentages and visual $\Delta E$ accuracy metrics.
 * **Theme Application**: Apply any Wada palette directly to your app workspace theme in one tap.
 
-### 🧥 Wardrobe & Closet Management
+### 🧥 Wardrobe, Closet & Offline Planning Hub
 * **Zero-Permission Photo Capture**: Native integration with Android Photo Picker (`ActivityResultContracts.PickVisualMedia`) and Camera—no intrusive storage permissions required.
-* **Intelligent Color Extraction**: Automatically extracts dominant hex values using Android Palette, complete with manual color picker overrides.
+* **Laundry & Season Controls**: One-tap **In Laundry / Clean** toggle on closet garments (dirty items are skipped by default across Outfit Matching, Daily Inspiration, Recreatable Palettes, Color Gaps, Shopping Check, and Trip Packing) plus **Season tags** (`Spring`, `Summer`, `Autumn`, `Winter`) and filter chips.
+* **Wardrobe "Color Gap" Analyzer**: Uses local CIELAB math to identify the 1–2 missing Wada pigments—and suggested categories—that unlock the highest number of new Recreatable Palettes in your closet.
+* **Shopping Companion Mode**: Offline *"Will this match my closet?"* check via Photo Picker, Camera snap, Wada pigment selector, or hex input to see matching closet garments and newly unlocked palettes while shopping.
+* **Offline Trip Capsule Packing Builder**: Pick a 3–7 day duration, optional season, or target Wada palette to deterministically build a minimal capsule wardrobe maximizing high-harmony daily outfits, saved as a checkable packing list in Room.
 * **Material 3 Expressive Category Manager**: Custom apparel organization (Tops, Bottoms, Outerwear, Shoes, Accessories) featuring pill-shaped tonal chips and inline state persistence.
-* **100% User-Authored Storage**: Clean experience focused purely on your real clothing items.
 
-### 📐 High-Resolution Palette Export
-* **Design App Export**: Export any Wada palette as a high-DPI, print-ready PNG image formatted for external tools (Figma, Canva, Procreate, Adobe Illustrator).
-* **Native Share Sheet**: Integrated Android Share Sheet (`Intent.ACTION_SEND` + `FileProvider`) sharing formatted bitmaps complete with palette ID, color swatches, hex codes, and traditional names.
+### 📐 Pro Designer & Palette Export Suite
+* **High-Resolution & Vector Exports**: Export any historical or custom palette as a high-DPI print-ready **PNG** card or scalable **SVG** swatch sheet.
+* **Design App & Developer Formats**: Export palettes directly to **`.aco`** (Adobe Photoshop / Procreate), **`.ase`** (Adobe Swatch Exchange), **CSS variables**, and **Jetpack Compose `Color(0xFF...)` tokens** via the Android Share Sheet or clipboard.
+
+### 💾 Local Backup & Restore (`.zip`)
+* **100% Offline Wardrobe Archive**: Bundle all Room garment metadata, saved outfits, wear logs, custom palettes, packing trips, favorite palettes, app preferences, and internal garment photos into a single `.zip` archive via Android’s Storage Access Framework (`CreateDocument` / `OpenDocument`).
+* **Smart Merge or Replace**: Inspects `.zip` archives before restoring and prompts whether to **Merge with Existing** items or **Replace All** wardrobe data on the device.
+
+### 📱 Home Screen Glance Widget (Offline)
+* **Daily Style Inspiration on Your Launcher**: Built with Jetpack Glance to display today’s deterministic Daily Style Inspiration color swatches and Wada palette number directly on your Android home screen—opening straight into the **Outfit Canvas** when tapped.
 
 ### 📚 Educational Color Harmony Principles
 * **Historical & Theory Lore**: Educational dialogs on the Outfit Canvas highlighting color harmony principles (Dyad, Complementary, Triadic, Split-Complementary, Nuanced Earth Tones, and Heian Court aesthetic influences).
@@ -47,7 +58,7 @@ Whether you're pairing daily outfits or exporting print-ready palettes for exter
 
 ### 🧘 Secret "Simple Palette" Mode (Easter Egg)
 * **Secret Access Flow**: Tap the **Looks App Icon** 7 times in the top-left corner to unlock a distraction-free, zen palette browser.
-* **Minimalist Swatch Cards**: Browse sequential palettes (1 to 348, including #347 and #348) with strict boundary control, native back handling (`BackHandler`), and direct high-res PNG export buttons.
+* **Minimalist Swatch Cards**: Browse sequential palettes (1 to 348, including #347 and #348) with strict boundary control, native back handling (`BackHandler`), and multi-format export buttons.
 
 ---
 
@@ -55,7 +66,8 @@ Whether you're pairing daily outfits or exporting print-ready palettes for exter
 
 * **Authentic Washi & Sumi Theme**: Inspired by traditional Japanese Washi paper (`#F7F4EB`) and Sumi ink (`#1A1715`).
 * **Monet Dynamic Color**: Adapts natively to Android Material You wallpaper palettes.
-* **Edge-to-Edge System UI**: Seamless handling of `WindowInsets.statusBars.union(WindowInsets.displayCutout)` to prevent clipping with status bars or camera cutouts.
+* **Adaptive Tablet & Foldable Layouts**: Automatically scales grids, typography, and two-pane layouts based on live window size and fold hinges (`androidx.window`), switching the floating bottom bar to a side `NavigationRail` on expanded screens and multi-window sizes.
+* **Edge-to-Edge & Fast RTL/LTR Switching**: Seamless `WindowInsets` handling and fast layout-direction transitions across supported languages.
 * **Adaptive App Bar**: Dynamic app icon rendering (`#000000` on Light Mode / `#FFFFFF` on Dark Mode).
 
 ---
@@ -63,11 +75,12 @@ Whether you're pairing daily outfits or exporting print-ready palettes for exter
 ## 🛠️ Tech Stack & Architecture
 
 * **Language**: 100% Kotlin
-* **UI Framework**: Jetpack Compose & Material 3 Expressive Components
+* **UI Framework**: Jetpack Compose, Material 3 Expressive Components & Jetpack Glance (Home Screen Widget)
+* **Adaptive & Windowing**: Jetpack `androidx.window` WindowSizeClass & FoldingFeature hinge awareness
 * **Architecture**: Reactive MVVM with Kotlin `StateFlow` and Coroutines
-* **Database**: Local Jetpack Room SQLite persistence with automatic schema migrations
-* **Color Math**: Custom CIELAB $\Delta E$ calculation engine & Android Palette API
-* **Security**: Clean pipeline with zero hardcoded API keys or external runtime trackers
+* **Database**: Local Jetpack Room SQLite persistence with automatic schema migrations (v7) & SAF `.zip` backup/restore
+* **Color Math**: Custom CIELAB $\Delta E$ calculation engine, combinatorial capsule matching, & Android Palette API
+* **Security**: 100% offline wardrobe & styling pipeline with zero hardcoded API keys or external runtime trackers
 
 ---
 

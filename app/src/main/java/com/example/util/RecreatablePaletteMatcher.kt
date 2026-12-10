@@ -34,11 +34,18 @@ object RecreatablePaletteMatcher {
     fun findRecreatablePalettes(
         clothes: List<ClothingItem>,
         combinations: List<WadaCombination>,
-        maxDeltaE: Double = DEFAULT_MAX_DELTA_E
+        maxDeltaE: Double = DEFAULT_MAX_DELTA_E,
+        skipLaundry: Boolean = true,
+        activeSeason: com.example.data.WardrobeSeason = com.example.data.WardrobeSeason.ALL
     ): List<RecreatablePaletteMatch> {
-        if (clothes.isEmpty() || combinations.isEmpty()) return emptyList()
+        val eligibleClothes = com.example.data.WardrobeSeason.filterEligibleForStyling(
+            clothes = clothes,
+            activeSeason = activeSeason,
+            skipLaundry = skipLaundry
+        )
+        if (eligibleClothes.isEmpty() || combinations.isEmpty()) return emptyList()
 
-        val distinctCategories = clothes.map { it.category.trim().lowercase() }.toSet().size
+        val distinctCategories = eligibleClothes.map { it.category.trim().lowercase() }.toSet().size
         val results = mutableListOf<RecreatablePaletteMatch>()
 
         for (combo in combinations) {
@@ -47,7 +54,7 @@ object RecreatablePaletteMatcher {
 
             // For each palette color slot, collect qualifying closet candidates sorted by perceptual closeness
             val slotCandidates = paletteColors.map { pHex ->
-                clothes.mapNotNull { item ->
+                eligibleClothes.mapNotNull { item ->
                     val deltaE = ColorMatcher.calculateDeltaEFromHex(item.hexColor, pHex)
                     if (deltaE <= maxDeltaE) {
                         MatchedCategoryPiece(

@@ -57,10 +57,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
+import androidx.compose.material.icons.filled.BookmarkAdded
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.IosShare
 import com.example.data.ClothingItem
+import com.example.data.CustomPalette
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
+import com.example.data.WardrobeSeason
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.example.ui.components.AdaptiveTwoPaneLayout
@@ -69,7 +74,9 @@ import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.components.DirectionalCircularGauge
 import com.example.ui.components.MinimalistGalleryEmptyState
 import com.example.ui.screens.dialogs.FavoritePalettesSheet
+import com.example.ui.screens.dialogs.LookbookAndWearSheetDialog
 import com.example.ui.screens.dialogs.PaletteHarmonyInfoDialog
+import com.example.ui.screens.dialogs.SaveOutfitDialog
 import com.example.ui.theme.WadaShapes
 import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
@@ -124,6 +131,9 @@ fun OutfitCanvasScreen(
     val selectedLanguage by viewModel.selectedLanguage.collectAsState()
     val favoritePaletteIds by viewModel.favoritePaletteIds.collectAsState()
     val favoritePalettes by viewModel.favoritePalettes.collectAsState()
+    val activeSeasonFilter by viewModel.activeSeasonFilter.collectAsState()
+    val savedOutfits by viewModel.savedOutfits.collectAsState()
+    val wearLogEntries by viewModel.wearLogEntries.collectAsState()
 
     val toggleFavoriteWithFeedback: (WadaCombination) -> Unit = { combo ->
         val willFavorite = combo.id !in favoritePaletteIds
@@ -173,6 +183,8 @@ fun OutfitCanvasScreen(
 
     var showHarmonyInfoDialog by remember { mutableStateOf(false) }
     var showFavoritePalettesSheet by remember { mutableStateOf(false) }
+    var showSaveOutfitDialog by remember { mutableStateOf(false) }
+    var showLookbookSheet by remember { mutableStateOf(false) }
     val wadaColors by viewModel.wadaColors.collectAsState()
     var isDetailsExpanded by remember { mutableStateOf(false) }
 
@@ -234,6 +246,18 @@ fun OutfitCanvasScreen(
                         Toast.makeText(
                             context,
                             context.getString(R.string.toast_exporting_palette, formattedId),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onSaveLook = { showSaveOutfitDialog = true },
+                    onWoreToday = {
+                        viewModel.logWornToday(
+                            recommendation = recommendation,
+                            combo = combo
+                        )
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.toast_wore_today_logged),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -386,67 +410,155 @@ fun OutfitCanvasScreen(
                 )
             }
 
-            // Top-Right: Quick access to bookmarked Favorite Palettes bottom sheet
+            // Top-Right: Lookbook + Bookmarked Favorite Palettes bottom sheet
             val accessibility = LocalAccessibilityCapabilities.current
             val bookmarksCd = stringResource(R.string.cd_open_favorite_palettes)
-            Surface(
-                onClick = { showFavoritePalettesSheet = true },
-                shape = CircleShape,
-                color = if (favoritePalettes.isNotEmpty()) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                border = BorderStroke(
-                    if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
-                    ColorUtils.ensureHighContrastBorderColor(
-                        surfaceColor = if (favoritePalettes.isNotEmpty()) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        preferredColor = MaterialTheme.colorScheme.outlineVariant,
-                        highContrastEnabled = accessibility.isHighContrastActive,
-                        defaultAlpha = 0.45f
-                    )
-                ),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics { contentDescription = bookmarksCd }
-                    .testTag("outfit_favorite_palettes_sheet_btn")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                Surface(
+                    onClick = { showLookbookSheet = true },
+                    shape = CircleShape,
+                    color = if (savedOutfits.isNotEmpty()) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    border = BorderStroke(
+                        if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                        ColorUtils.ensureHighContrastBorderColor(
+                            surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            preferredColor = MaterialTheme.colorScheme.outlineVariant,
+                            highContrastEnabled = accessibility.isHighContrastActive,
+                            defaultAlpha = 0.45f
+                        )
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("outfit_open_lookbook_btn")
                 ) {
-                    Icon(
-                        imageVector = if (favoritePalettes.isNotEmpty()) Icons.Filled.Bookmarks else Icons.Outlined.Bookmarks,
-                        contentDescription = null,
-                        tint = if (favoritePalettes.isNotEmpty()) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = if (favoritePalettes.isNotEmpty()) {
-                            AppLocaleManager.formatInteger(favoritePalettes.size, selectedLanguage)
-                        } else {
-                            stringResource(R.string.favorite_palettes_title)
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (favoritePalettes.isNotEmpty()) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CalendarMonth,
+                            contentDescription = stringResource(R.string.lookbook_open_btn),
+                            tint = if (savedOutfits.isNotEmpty()) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (savedOutfits.isNotEmpty()) {
+                                "${stringResource(R.string.lookbook_open_btn)} (${AppLocaleManager.formatInteger(savedOutfits.size, selectedLanguage)})"
+                            } else {
+                                stringResource(R.string.lookbook_open_btn)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
+
+                Surface(
+                    onClick = { showFavoritePalettesSheet = true },
+                    shape = CircleShape,
+                    color = if (favoritePalettes.isNotEmpty()) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    border = BorderStroke(
+                        if (accessibility.isHighContrastActive) 1.5.dp else 1.dp,
+                        ColorUtils.ensureHighContrastBorderColor(
+                            surfaceColor = if (favoritePalettes.isNotEmpty()) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            preferredColor = MaterialTheme.colorScheme.outlineVariant,
+                            highContrastEnabled = accessibility.isHighContrastActive,
+                            defaultAlpha = 0.45f
+                        )
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics { contentDescription = bookmarksCd }
+                        .testTag("outfit_favorite_palettes_sheet_btn")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (favoritePalettes.isNotEmpty()) Icons.Filled.Bookmarks else Icons.Outlined.Bookmarks,
+                            contentDescription = null,
+                            tint = if (favoritePalettes.isNotEmpty()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (favoritePalettes.isNotEmpty()) {
+                                AppLocaleManager.formatInteger(favoritePalettes.size, selectedLanguage)
+                            } else {
+                                stringResource(R.string.favorite_palettes_title)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (favoritePalettes.isNotEmpty()) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // Optional Season filter strip (skips in-laundry items automatically in matching)
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp)
+                .testTag("outfit_season_filter_row")
+        ) {
+            items(WardrobeSeason.entries) { season ->
+                val isSelected = activeSeasonFilter == season
+                val labelRes = when (season) {
+                    WardrobeSeason.ALL -> R.string.season_all
+                    WardrobeSeason.SPRING -> R.string.season_spring
+                    WardrobeSeason.SUMMER -> R.string.season_summer
+                    WardrobeSeason.AUTUMN -> R.string.season_autumn
+                    WardrobeSeason.WINTER -> R.string.season_winter
+                }
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { viewModel.setSeasonFilter(season) },
+                    label = {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    shape = WadaShapes.FilterPill,
+                    modifier = Modifier.testTag("outfit_season_chip_${season.code.lowercase()}")
+                )
             }
         }
 
@@ -457,17 +569,19 @@ fun OutfitCanvasScreen(
             startPaneWeight = 0.48f,
             allowTabletopSplit = true,
             singlePaneContent = {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = adaptive.bottomChromeClearanceDp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 6.dp, bottom = adaptive.bottomChromeClearanceDp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    item { heroOrEmptyBlock() }
+                    heroOrEmptyBlock()
                     if (showQuickBar) {
-                        item { quickBarBlock() }
+                        quickBarBlock()
                     }
                     dailyInspiration?.let { dailyState ->
-                        item { dailyInspirationBlock(dailyState) }
+                        dailyInspirationBlock(dailyState)
                     }
                 }
             },
@@ -550,6 +664,61 @@ fun OutfitCanvasScreen(
             onDismiss = { showHarmonyInfoDialog = false }
         )
     }
+
+    if (showSaveOutfitDialog && selectedCombination != null) {
+        val activeCombo = selectedCombination!!
+        val defaultTitle = remember(activeCombo, wadaColors, selectedLanguage, context) {
+            WadaColorLocalizer.localizedCombinationName(activeCombo, wadaColors, selectedLanguage, context)
+        }
+        SaveOutfitDialog(
+            defaultTitle = defaultTitle,
+            paletteId = activeCombo.id,
+            harmonyScore = harmonyAssessment.scorePercent,
+            onDismiss = { showSaveOutfitDialog = false },
+            onSave = { name, occasion ->
+                viewModel.saveCurrentOutfitToLookbook(
+                    name = name,
+                    occasion = occasion,
+                    harmonyScore = harmonyAssessment.scorePercent,
+                    recommendation = recommendation,
+                    combo = activeCombo
+                )
+                showSaveOutfitDialog = false
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_outfit_saved),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    if (showLookbookSheet) {
+        LookbookAndWearSheetDialog(
+            savedOutfits = savedOutfits,
+            wearLogEntries = wearLogEntries,
+            allClothing = allClothing,
+            selectedLanguage = selectedLanguage,
+            onApplySavedOutfit = { outfit ->
+                viewModel.applySavedOutfit(outfit)
+                showLookbookSheet = false
+            },
+            onWoreSavedOutfitToday = { outfit ->
+                viewModel.logWornToday(
+                    recommendation = null,
+                    combo = null,
+                    savedOutfit = outfit
+                )
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_wore_today_logged),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDeleteSavedOutfit = { viewModel.deleteSavedOutfit(it) },
+            onDismiss = { showLookbookSheet = false }
+        )
+    }
 }
 
 /**
@@ -571,7 +740,9 @@ private fun MinimalistMatchHeroCard(
     onSelectGarment: (ClothingItem?) -> Unit,
     onToggleFavorite: () -> Unit,
     onShowInfo: () -> Unit,
-    onExportPng: () -> Unit
+    onExportPng: () -> Unit,
+    onSaveLook: () -> Unit = {},
+    onWoreToday: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val accessibility = LocalAccessibilityCapabilities.current
@@ -622,13 +793,21 @@ private fun MinimalistMatchHeroCard(
                             shape = WadaShapes.FilterPill,
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
-                            Text(
-                                text = stringResource(
+                            val badgeText = if (CustomPalette.isCustomCombination(combo)) {
+                                stringResource(
+                                    R.string.widget_custom_palette_badge,
+                                    combo.id - CustomPalette.CUSTOM_PALETTE_ID_OFFSET
+                                )
+                            } else {
+                                stringResource(
                                     R.string.palette_no_badge,
                                     AppLocaleManager.ltrIsolate(
                                         AppLocaleManager.formatInteger(combo.id, selectedLanguage)
                                     )
-                                ),
+                                )
+                            }
+                            Text(
+                                text = badgeText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -882,6 +1061,59 @@ private fun MinimalistMatchHeroCard(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onSaveLook,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("outfit_save_look_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BookmarkAdded,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.lookbook_save_look_btn),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Button(
+                    onClick = onWoreToday,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("outfit_wore_today_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.lookbook_wore_today_btn),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Expandable Details Section Toggle Button
             val colorScienceStateDesc = stringResource(
@@ -1351,13 +1583,21 @@ private fun FavoritePalettesQuickBar(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = stringResource(
+                                    val badgeText = if (CustomPalette.isCustomCombination(combo)) {
+                                        stringResource(
+                                            R.string.widget_custom_palette_badge,
+                                            combo.id - CustomPalette.CUSTOM_PALETTE_ID_OFFSET
+                                        )
+                                    } else {
+                                        stringResource(
                                             R.string.palette_no_badge,
                                             AppLocaleManager.ltrIsolate(
                                                 AppLocaleManager.formatInteger(combo.id, selectedLanguage)
                                             )
-                                        ),
+                                        )
+                                    }
+                                    Text(
+                                        text = badgeText,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isActive) {

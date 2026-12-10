@@ -99,13 +99,21 @@ fun PaletteHarmonyInfoDialog(
                             shape = WadaShapes.FilterPill,
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
-                            Text(
-                                text = stringResource(
+                            val badgeText = if (com.example.data.CustomPalette.isCustomCombination(combination)) {
+                                stringResource(
+                                    R.string.widget_custom_palette_badge,
+                                    combination.id - com.example.data.CustomPalette.CUSTOM_PALETTE_ID_OFFSET
+                                )
+                            } else {
+                                stringResource(
                                     R.string.palette_no_badge,
                                     AppLocaleManager.ltrIsolate(
                                         AppLocaleManager.formatInteger(combination.id, selectedLanguage)
                                     )
-                                ),
+                                )
+                            }
+                            Text(
+                                text = badgeText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -310,35 +318,139 @@ fun PaletteHarmonyInfoDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Export High-Res PNG Button
-                Button(
-                    onClick = {
-                        onExportPng()
-                        onDismiss()
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("dialog_export_png_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.IosShare,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.harmony_dialog_export_btn),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                // Pro Designer Offline Export Formats
+                Text(
+                    text = stringResource(R.string.export_formats_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val exportOptions = listOf(
+                    com.example.util.PaletteExportHelper.PaletteExportFormat.PNG to R.string.export_format_png,
+                    com.example.util.PaletteExportHelper.PaletteExportFormat.ACO to R.string.export_format_aco,
+                    com.example.util.PaletteExportHelper.PaletteExportFormat.ASE to R.string.export_format_ase,
+                    com.example.util.PaletteExportHelper.PaletteExportFormat.SVG to R.string.export_format_svg,
+                    com.example.util.PaletteExportHelper.PaletteExportFormat.CSS to R.string.export_format_css,
+                    com.example.util.PaletteExportHelper.PaletteExportFormat.COMPOSE to R.string.export_format_compose
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    exportOptions.chunked(2).forEach { rowPair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowPair.forEach { (format, labelRes) ->
+                                val isPrimaryPng = format == com.example.util.PaletteExportHelper.PaletteExportFormat.PNG
+                                if (isPrimaryPng) {
+                                    Button(
+                                        onClick = {
+                                            onExportPng()
+                                            onDismiss()
+                                        },
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("dialog_export_png_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.IosShare,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = {
+                                            com.example.util.PaletteExportHelper.exportAndSharePaletteFormat(
+                                                context = context,
+                                                combination = combination,
+                                                wadaColors = wadaColors,
+                                                format = format,
+                                                language = selectedLanguage
+                                            )
+                                            onDismiss()
+                                        },
+                                        shape = CircleShape,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("dialog_export_${format.extension}_btn")
+                                    ) {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val css = com.example.util.PaletteExportHelper.buildCssTokens(
+                                    combination, wadaColors, selectedLanguage
+                                )
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as? android.content.ClipboardManager
+                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Wada CSS", css))
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(R.string.toast_tokens_copied, "CSS"),
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("dialog_copy_css_btn")
+                        ) {
+                            Text(stringResource(R.string.export_copy_tokens) + " (CSS)", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val kt = com.example.util.PaletteExportHelper.buildComposeTokens(
+                                    combination, wadaColors, selectedLanguage
+                                )
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                    as? android.content.ClipboardManager
+                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Wada Compose", kt))
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(R.string.toast_tokens_copied, "Compose"),
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("dialog_copy_compose_btn")
+                        ) {
+                            Text(stringResource(R.string.export_copy_tokens) + " (KT)", maxLines = 1)
+                        }
+                    }
                 }
             }
         }

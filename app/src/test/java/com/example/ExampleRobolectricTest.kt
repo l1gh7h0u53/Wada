@@ -57,7 +57,10 @@ class ExampleRobolectricTest {
             db.clothingDao(),
             context,
             db.localCacheDao(),
-            db.favoritePaletteDao()
+            db.favoritePaletteDao(),
+            db.savedOutfitDao(),
+            db.customPaletteDao(),
+            db.packingTripDao()
         )
         viewModelStore = androidx.lifecycle.ViewModelStore()
         viewModel = androidx.lifecycle.ViewModelProvider(
@@ -1117,7 +1120,10 @@ class ExampleRobolectricTest {
                 db1.clothingDao(),
                 context,
                 db1.localCacheDao(),
-                db1.favoritePaletteDao()
+                db1.favoritePaletteDao(),
+                db1.savedOutfitDao(),
+                db1.customPaletteDao(),
+                db1.packingTripDao()
             )
             val vm1 = androidx.lifecycle.ViewModelProvider(
                 store1,
@@ -1156,7 +1162,10 @@ class ExampleRobolectricTest {
                 db2.clothingDao(),
                 context,
                 db2.localCacheDao(),
-                db2.favoritePaletteDao()
+                db2.favoritePaletteDao(),
+                db2.savedOutfitDao(),
+                db2.customPaletteDao(),
+                db2.packingTripDao()
             )
             val vm2 = androidx.lifecycle.ViewModelProvider(
                 store2,

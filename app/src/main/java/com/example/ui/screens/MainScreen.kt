@@ -69,12 +69,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun MainScreen(
     viewModel: WardrobeViewModel,
     initialBypassStartupPrompt: Boolean = false,
-    overrideHingeGeometry: HingeGeometry? = null
+    overrideHingeGeometry: HingeGeometry? = null,
+    widgetDeepLinkNonce: Int = 0
 ) {
     val themeSetting by viewModel.themeSetting.collectAsState()
     val monetMode by viewModel.monetMode.collectAsState()
     val selectedCombination by viewModel.selectedCombination.collectAsState()
     val wadaCombinations by viewModel.wadaCombinations.collectAsState()
+    val allAvailablePalettes by viewModel.allAvailablePalettes.collectAsState()
+    val dailyInspiration by viewModel.dailyInspiration.collectAsState()
     val wadaColors by viewModel.wadaColors.collectAsState()
     val allClothing by viewModel.allClothing.collectAsState()
     val recreatablePalettes by viewModel.recreatablePalettes.collectAsState()
@@ -101,6 +104,20 @@ fun MainScreen(
 
     // Searchable 28-language selector overlay (accessible from Startup Ask & Settings)
     var showLanguageSelector by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(widgetDeepLinkNonce) {
+        if (widgetDeepLinkNonce > 0) {
+            showHiddenSimplePaletteMode = false
+            showLanguageSelector = false
+            activeTab = 0
+            launchStage = LaunchStage.NORMAL_APP
+        }
+    }
+
+    val snapshotContext = LocalContext.current
+    LaunchedEffect(dailyInspiration, selectedCombination, allAvailablePalettes) {
+        viewModel.syncWidgetSnapshot(snapshotContext)
+    }
 
     // Re-show the "What would you like to open?" ask window every time the user backgrounds
     // and reopens the app (while ignoring configuration changes like screen rotation).
@@ -246,7 +263,7 @@ fun MainScreen(
 
                 LaunchStage.ALL_PALETTES -> {
                     HiddenSimplePaletteScreen(
-                        combinations = wadaCombinations,
+                        combinations = allAvailablePalettes.ifEmpty { wadaCombinations },
                         wadaColors = wadaColors,
                         selectedCombination = selectedCombination,
                         onSelectPalette = { combo ->
@@ -386,7 +403,7 @@ fun MainScreen(
                         )
                     ) {
                         HiddenSimplePaletteScreen(
-                            combinations = wadaCombinations,
+                            combinations = allAvailablePalettes.ifEmpty { wadaCombinations },
                             wadaColors = wadaColors,
                             selectedCombination = selectedCombination,
                             onSelectPalette = { combo ->
