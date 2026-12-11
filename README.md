@@ -2,7 +2,7 @@
 
 > A modern vibe coded Android color-matching & wardrobe canvas powered by Sanzo Wada’s pioneering 1930s color combinations (*Haishoku Sōkan* • 配色総鑑).
 
-[![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)](https://github.com/your-username/wada/releases/tag/v1.7.0)
+[![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)](https://github.com/your-username/wada/releases/tag/v1.8.0)
 [![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF.svg)](https://kotlinlang.org/)
 [![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4.svg)](https://developer.android.com/jetpack/compose)
 [![Material 3](https://img.shields.io/badge/Material%20Design-M3%20Expressive-7B1FA2.svg)](https://m3.material.io/)
@@ -84,12 +84,17 @@ Whether you're pairing daily outfits, shopping in-store, or exporting print-read
 
 ---
 
-## 🚀 Recent Release Notes (v1.7.0)
+## 🚀 Recent Release Notes (v1.8.0)
 
-* **Build Bump**: Updated to `versionName` **1.7.0** (`versionCode` 9).
-* **Palette Sorting Pills**: Added Material 3 Expressive sorting options (`Default`, `Most Frequent Colors`, and `Color Hue`) to the Show All Palettes screen with precomputed metrics for smooth scrolling.
-* **Full 348 Palette Alignment**: Updated all app copy, counters, the 7-tap minimalist Easter Egg (including `#347` and `#348`), and documentation to reflect the full **348 Wada Palettes**.
-* **Search Boundary Update**: Raised the Show All Palettes ID search cap to `349`, pairing the out-of-bounds prompt with an expressive `#348` jump button.
+* **Build Bump**: Updated to `versionName` **1.8.0** (`versionCode` 10) across Gradle, Settings, and documentation.
+* **Saved Outfits & Wear Calendar (Lookbook)**: Pin and name exact outfits (`SavedOutfit`) with occasion tags, plus one-tap **Wore Today** logging (`WearLogEntry`) that tracks wear history and nudges least-worn clean garments forward.
+* **Color Gap Analyzer & Shopping Companion**: Offline CIELAB analysis finding 1–2 missing Wada pigments that unlock the most Recreatable Palettes, plus an in-store **Shopping Companion** check via Photo Picker, Camera, Wada pigment picker, or hex input.
+* **Offline Trip Capsule Packing Builder**: Deterministic 3–7 day capsule planner maximizing distinct high-harmony outfits with Room-persisted checkable packing items.
+* **Local Backup & Restore (`.zip`)**: Storage Access Framework export/import bundling Room data, settings, and garment images into a `.zip` archive with a **Merge** or **Replace** restore prompt.
+* **Pro Designer Exports, Laundry/Season Toggles & Custom Palettes**: Added `.aco`, `.ase`, `.svg`, CSS, and Compose `Color()` exports; **In Laundry / Clean** auto-skipping and `Spring`/`Summer`/`Autumn`/`Winter` season filters; and custom 2–4 swatch user palettes.
+* **Offline Glance Home Screen Widget**: Launcher widget displaying today’s Daily Style Inspiration swatches and palette number that opens straight into the Outfit Canvas.
+* **Automatic Tablet & Foldable Adaptive Mode**: Live `smallestScreenWidth` and fold/hinge awareness switching to a side `NavigationRail` and two-pane layouts across multi-window sizes.
+* **Faster RTL/LTR Switching & Startup Prompt Layout**: Synchronous pre-frame `ProvideAppLocale` direction updates to eliminate inverted UI glitches when switching RTL <-> LTR, plus re-centering the *"What would you like to open?"* three-pill startup prompt vertically on screen.
 
 ---
 

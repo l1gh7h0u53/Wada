@@ -620,7 +620,7 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             ) {
                 Text(
-                    text = AppLocaleManager.ltrIsolate("v1.7.0"),
+                    text = AppLocaleManager.ltrIsolate("v1.8.0"),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
