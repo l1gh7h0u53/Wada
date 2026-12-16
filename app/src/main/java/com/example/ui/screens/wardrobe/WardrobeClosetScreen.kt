@@ -923,7 +923,8 @@ fun WardrobeClosetScreen(
             wadaColors = wadaColors,
             selectedLanguage = selectedLanguage,
             onAnalyzeCandidateHex = { hex -> viewModel.analyzeShoppingCandidate(hex) },
-            onDismiss = { gapShoppingInitialTab = null }
+            onDismiss = { gapShoppingInitialTab = null },
+            onBeforeExternalLaunch = { viewModel.suppressNextBackgroundPrompt() }
         )
     }
 

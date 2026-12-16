@@ -102,6 +102,12 @@ class ClothingRepository(
         }
     }
 
+    suspend fun updateGarmentFilePath(id: Int, filePath: String) {
+        withContext(Dispatchers.IO) {
+            clothingDao.updateFilePath(id, filePath)
+        }
+    }
+
     suspend fun recordWornToday(
         garmentIds: List<Int>,
         savedOutfitId: Int? = null,

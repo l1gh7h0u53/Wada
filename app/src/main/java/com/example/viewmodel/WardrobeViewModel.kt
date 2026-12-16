@@ -315,6 +315,16 @@ class WardrobeViewModel(
     private val _showStartupAskPrompt = MutableStateFlow(repository.getShowStartupAskPrompt())
     val showStartupAskPrompt: StateFlow<Boolean> = _showStartupAskPrompt.asStateFlow()
 
+    // One-shot flag set before launching in-app system pickers/share sheets so ON_STOP->ON_START
+    // does not bounce the user back to the startup prompt and lose Settings/Digitizer state.
+    private val suppressBackgroundAskPrompt = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private val _pendingBackupRestore = MutableStateFlow<PendingBackupRestore?>(null)
+    val pendingBackupRestore: StateFlow<PendingBackupRestore?> = _pendingBackupRestore.asStateFlow()
+
+    private val _isProcessingBackup = MutableStateFlow(false)
+    val isProcessingBackup: StateFlow<Boolean> = _isProcessingBackup.asStateFlow()
+
     /**
      * Sanzo Wada palettes strictly recreatable with clean, season-eligible Closet items.
      */
@@ -1450,16 +1460,26 @@ class WardrobeViewModel(
 
     // --- Local Backup & Restore (.zip) ---
 
+    fun suppressNextBackgroundPrompt() {
+        suppressBackgroundAskPrompt.set(true)
+    }
+
+    fun consumeSuppressNextBackgroundPrompt(): Boolean {
+        return suppressBackgroundAskPrompt.getAndSet(false)
+    }
+
     fun exportWardrobeBackup(
         context: Context,
         uri: Uri,
         onComplete: (Result<BackupInspectSummary>) -> Unit
     ) {
+        _isProcessingBackup.value = true
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val result = runCatching {
                 WardrobeBackupManager.exportBackupToUri(context, uri, repository)
             }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                _isProcessingBackup.value = false
                 onComplete(result)
             }
         }
@@ -1468,14 +1488,68 @@ class WardrobeViewModel(
     fun inspectWardrobeBackup(
         context: Context,
         uri: Uri,
-        onComplete: (Result<BackupInspectSummary>) -> Unit
+        onError: (Throwable) -> Unit = {}
     ) {
+        _isProcessingBackup.value = true
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val result = runCatching {
-                WardrobeBackupManager.inspectBackupUri(context, uri)
+                WardrobeBackupManager.stageAndInspectBackupUri(context, uri)
             }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                _isProcessingBackup.value = false
+                result.onSuccess { staged ->
+                    val previous = _pendingBackupRestore.value
+                    if (previous != null && previous.stagedFilePath != staged.stagedFile.absolutePath) {
+                        runCatching { File(previous.stagedFilePath).delete() }
+                    }
+                    _pendingBackupRestore.value = PendingBackupRestore(
+                        stagedFilePath = staged.stagedFile.absolutePath,
+                        summary = staged.summary
+                    )
+                }.onFailure { err ->
+                    onError(err)
+                }
+            }
+        }
+    }
+
+    fun confirmPendingBackupImport(
+        context: Context,
+        replaceExisting: Boolean,
+        onComplete: (Result<BackupRestoreResult>) -> Unit
+    ) {
+        val pending = _pendingBackupRestore.value ?: return
+        _pendingBackupRestore.value = null
+        _isProcessingBackup.value = true
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val stagedFile = File(pending.stagedFilePath)
+            val result = runCatching {
+                val restored = WardrobeBackupManager.importBackupFile(
+                    context = context,
+                    archiveFile = stagedFile,
+                    repository = repository,
+                    replaceExisting = replaceExisting
+                )
+                _categories.value = repository.getCategories()
+                _themeSetting.value = repository.getThemeSetting()
+                _monetMode.value = repository.getMonetMode()
+                _showStartupAskPrompt.value = repository.getShowStartupAskPrompt()
+                restored
+            }
+            runCatching { stagedFile.delete() }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                _isProcessingBackup.value = false
                 onComplete(result)
+            }
+        }
+    }
+
+    fun dismissPendingBackupRestore() {
+        val pending = _pendingBackupRestore.value
+        _pendingBackupRestore.value = null
+        if (pending != null) {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { File(pending.stagedFilePath).delete() }
             }
         }
     }
@@ -1486,6 +1560,7 @@ class WardrobeViewModel(
         replaceExisting: Boolean,
         onComplete: (Result<BackupRestoreResult>) -> Unit
     ) {
+        _isProcessingBackup.value = true
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val result = runCatching {
                 val restored = WardrobeBackupManager.importBackupUri(
@@ -1501,8 +1576,16 @@ class WardrobeViewModel(
                 restored
             }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                _isProcessingBackup.value = false
                 onComplete(result)
             }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        _pendingBackupRestore.value?.let { pending ->
+            runCatching { File(pending.stagedFilePath).delete() }
         }
     }
 
@@ -1612,6 +1695,11 @@ data class DailyInspirationState(
     val displayedColors: List<String>,
     val weatherMatches: List<WeatherGarmentMatch> = emptyList(),
     val weatherAdvice: String? = null
+)
+
+data class PendingBackupRestore(
+    val stagedFilePath: String,
+    val summary: BackupInspectSummary
 )
 
 class WardrobeViewModelFactory(

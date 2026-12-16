@@ -137,7 +137,8 @@ fun MainScreen(
                 Lifecycle.Event.ON_START -> {
                     if (wasStoppedInBackground) {
                         wasStoppedInBackground = false
-                        if (!initialBypassStartupPrompt && viewModel.showStartupAskPrompt.value) {
+                        val suppressed = viewModel.consumeSuppressNextBackgroundPrompt()
+                        if (!suppressed && !initialBypassStartupPrompt && viewModel.showStartupAskPrompt.value) {
                             showHiddenSimplePaletteMode = false
                             showLanguageSelector = false
                             launchStage = LaunchStage.ASK_WINDOW
@@ -257,7 +258,8 @@ fun MainScreen(
                         },
                         selectedLanguage = selectedLanguage,
                         favoritePaletteIds = favoritePaletteIds,
-                        onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) }
+                        onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) },
+                        onBeforeExternalLaunch = { viewModel.suppressNextBackgroundPrompt() }
                     )
                 }
 
@@ -279,7 +281,8 @@ fun MainScreen(
                         startInListView = true,
                         selectedLanguage = selectedLanguage,
                         favoritePaletteIds = favoritePaletteIds,
-                        onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) }
+                        onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) },
+                        onBeforeExternalLaunch = { viewModel.suppressNextBackgroundPrompt() }
                     )
                 }
 
@@ -413,7 +416,8 @@ fun MainScreen(
                             startInListView = false,
                             selectedLanguage = selectedLanguage,
                             favoritePaletteIds = favoritePaletteIds,
-                            onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) }
+                            onToggleFavoritePalette = { combo -> viewModel.toggleFavoritePalette(combo) },
+                            onBeforeExternalLaunch = { viewModel.suppressNextBackgroundPrompt() }
                         )
                     }
                 }

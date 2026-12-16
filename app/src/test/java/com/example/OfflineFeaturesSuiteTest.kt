@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -55,9 +56,20 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import android.net.Uri
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.ui.screens.MainScreen
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -722,5 +734,216 @@ class OfflineFeaturesSuiteTest {
         composeTestRule.onNodeWithTag("closet_hub_custom_palette_btn").assertExists().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("custom_palette_builder_dialog").assertExists()
+    }
+
+    @Test
+    fun testWardrobeBackupNestedFolderZipAndMergePhotoRepair(): Unit = runBlocking {
+        val imagePayload = byteArrayOf(0x21, 0x32, 0x43, 0x54, 0x65)
+        val archiveFile = File(context.cacheDir, "nested_test_backup.zip")
+        val dateAdded = 1_700_000_000_000L
+
+        val manifest = JSONObject().apply {
+            put("archiveVersion", 1)
+            put("exportedAtMillis", 1_700_000_123_000L)
+            put(
+                "clothingItems",
+                JSONArray().put(
+                    JSONObject().apply {
+                        put("id", 7)
+                        put("imageName", "garment_7_photo.jpg")
+                        put("category", "Tops")
+                        put("hexColor", "#1D2A44")
+                        put("dateAdded", dateAdded)
+                        put("isFavorite", true)
+                        put("colorGroup", "Blue")
+                        put("thermalType", "LIGHT")
+                        put("wadaColorName", "Indigo")
+                        put("inLaundry", false)
+                        put("seasonsCsv", "AUTUMN")
+                        put("wearCount", 2)
+                        put("lastWornAtMillis", 0L)
+                    }
+                )
+            )
+            put("savedOutfits", JSONArray())
+            put("wearLogs", JSONArray())
+            put("customPalettes", JSONArray())
+            put("favoritePaletteIds", JSONArray())
+            put("packingTrips", JSONArray())
+            put("packingItems", JSONArray())
+        }
+
+        ZipOutputStream(archiveFile.outputStream().buffered()).use { zos ->
+            zos.putNextEntry(ZipEntry("my_export\\manifest.json"))
+            zos.write(manifest.toString().toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("my_export/images/garment_7_photo.jpg"))
+            zos.write(imagePayload)
+            zos.closeEntry()
+        }
+
+        try {
+            // Existing duplicate garment whose local photo file was lost/missing
+            val existingId = repository.insertClothingReturningId(
+                ClothingItem(
+                    filePath = File(context.filesDir, "missing_photo_7.jpg").absolutePath,
+                    category = "Tops",
+                    hexColor = "#1D2A44",
+                    dateAdded = dateAdded,
+                    isFavorite = true,
+                    colorGroup = "Blue"
+                )
+            ).toInt()
+
+            val staged = WardrobeBackupManager.stageAndInspectBackupUri(context, Uri.fromFile(archiveFile))
+            try {
+                assertTrue(staged.stagedFile.exists())
+                assertEquals(1, staged.summary.garmentCount)
+                assertEquals(1, staged.summary.imageFileCount)
+
+                val mergeRepair = WardrobeBackupManager.importBackupFile(
+                    context = context,
+                    archiveFile = staged.stagedFile,
+                    repository = repository,
+                    replaceExisting = false
+                )
+                assertEquals(0, mergeRepair.restoredGarments)
+                assertEquals(1, mergeRepair.repairedPhotos)
+                assertEquals(0, mergeRepair.skippedDuplicates)
+
+                val allAfterRepair = repository.getAllClothingOnce()
+                assertEquals(1, allAfterRepair.size)
+                assertEquals(existingId, allAfterRepair.first().id)
+                val repairedFile = File(allAfterRepair.first().filePath)
+                assertTrue(repairedFile.exists())
+                assertArrayEquals(imagePayload, repairedFile.readBytes())
+
+                // Second merge when photo is already intact should skip without repairing again
+                val secondMerge = WardrobeBackupManager.importBackupFile(
+                    context = context,
+                    archiveFile = staged.stagedFile,
+                    repository = repository,
+                    replaceExisting = false
+                )
+                assertEquals(0, secondMerge.restoredGarments)
+                assertEquals(0, secondMerge.repairedPhotos)
+                assertEquals(1, secondMerge.skippedDuplicates)
+
+                repairedFile.delete()
+            } finally {
+                staged.stagedFile.delete()
+            }
+        } finally {
+            archiveFile.delete()
+        }
+        Unit
+    }
+
+    @Test
+    fun testBackupImportPreservesSettingsScreenAcrossStopStartAndShowsDialog() {
+        val archiveFile = File(context.cacheDir, "ui_roundtrip_backup.zip")
+        val sampleImg = File(context.filesDir, "ui_backup_source.jpg")
+        val imgBytes = byteArrayOf(0x0A, 0x0B, 0x0C, 0x0D)
+        sampleImg.writeBytes(imgBytes)
+
+        runBlocking {
+            val exportDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val exportRepo = ClothingRepository(
+                    exportDb.clothingDao(),
+                    context,
+                    exportDb.localCacheDao(),
+                    exportDb.favoritePaletteDao(),
+                    exportDb.savedOutfitDao(),
+                    exportDb.customPaletteDao(),
+                    exportDb.packingTripDao()
+                )
+                exportRepo.insertClothing(
+                    ClothingItem(
+                        filePath = sampleImg.absolutePath,
+                        category = "Tops",
+                        hexColor = "#1D2A44",
+                        colorGroup = "Blue"
+                    )
+                )
+                archiveFile.outputStream().use { out ->
+                    WardrobeBackupManager.exportBackupToStream(context, out, exportRepo)
+                }
+            } finally {
+                exportDb.close()
+            }
+        }
+
+        val fakeOwner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        composeTestRule.runOnUiThread {
+            fakeOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+            fakeOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            fakeOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+
+        viewModel.setShowStartupAskPrompt(true)
+
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides fakeOwner) {
+                MainScreen(viewModel = viewModel)
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Navigate StartupAsk -> Normal App -> Settings
+        composeTestRule.onNodeWithTag("startup_ask_closet_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("nav_settings").assertExists().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_screen").assertExists()
+
+        // Simulate launching SAF OpenDocument picker (suppress + ON_STOP + ON_START + inspect result)
+        viewModel.suppressNextBackgroundPrompt()
+        composeTestRule.runOnUiThread {
+            fakeOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            fakeOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            fakeOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            fakeOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeTestRule.waitForIdle()
+
+        // Must stay on Settings instead of bouncing back to StartupAskScreen
+        composeTestRule.onNodeWithTag("settings_screen").assertExists()
+        composeTestRule.onNodeWithTag("startup_ask_screen").assertDoesNotExist()
+
+        viewModel.inspectWardrobeBackup(context, Uri.fromFile(archiveFile))
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.pendingBackupRestore.value != null
+        }
+        composeTestRule.waitForIdle()
+
+        // Restore dialog should appear on top of Settings
+        composeTestRule.onNodeWithTag("backup_restore_preview_dialog").assertExists()
+        val stagedPath = viewModel.pendingBackupRestore.value?.stagedFilePath
+        composeTestRule.onNodeWithTag("backup_merge_btn").performClick()
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.allClothing.value.size == 1 && !viewModel.isProcessingBackup.value
+        }
+
+        val importedItem = viewModel.allClothing.value.first()
+        val importedPhotoFile = File(importedItem.filePath)
+        assertTrue(importedPhotoFile.exists())
+        assertArrayEquals(imgBytes, importedPhotoFile.readBytes())
+        if (stagedPath != null) {
+            assertFalse("Staged backup temp zip should be cleaned up", File(stagedPath).exists())
+        }
+
+        importedPhotoFile.delete()
+        sampleImg.delete()
+        archiveFile.delete()
     }
 }

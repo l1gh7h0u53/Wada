@@ -597,5 +597,8 @@
     <string name="backup_restore_replace_btn">Replace All</string>
     <string name="toast_backup_exported">Exported %1$s garments &amp; %2$s photos</string>
     <string name="toast_backup_imported">Restored %1$s garments &amp; %2$s saved looks</string>
+    <string name="toast_backup_imported_repaired">Restored %1$s garments (%2$s photos repaired) &amp; %3$s saved looks</string>
+    <string name="toast_backup_up_to_date">Wardrobe already up to date (%1$s items verified)</string>
+    <string name="settings_backup_processing">Processing backup archive…</string>
     <string name="toast_backup_error">Could not process backup archive</string>
 </resources>

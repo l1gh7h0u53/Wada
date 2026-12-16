@@ -55,7 +55,8 @@ fun PaletteHarmonyInfoDialog(
     onDismiss: () -> Unit,
     selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     isFavorite: Boolean = false,
-    onToggleFavorite: (() -> Unit)? = null
+    onToggleFavorite: (() -> Unit)? = null,
+    onBeforeExternalLaunch: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val accessibility = LocalAccessibilityCapabilities.current
@@ -375,6 +376,7 @@ fun PaletteHarmonyInfoDialog(
                                 } else {
                                     OutlinedButton(
                                         onClick = {
+                                            onBeforeExternalLaunch()
                                             com.example.util.PaletteExportHelper.exportAndSharePaletteFormat(
                                                 context = context,
                                                 combination = combination,

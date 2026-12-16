@@ -164,6 +164,7 @@ fun DigitizerStudioScreen(
             if (activeStudioMode == 0) {
                 CameraLensSection(
                     selectedCategory = selectedCategory,
+                    onBeforePermissionRequest = { viewModel.suppressNextBackgroundPrompt() },
                     onDigitizePhoto = { file ->
                         viewModel.digitizePhoto(context, file, selectedCategory) {
                             Toast.makeText(
@@ -203,6 +204,7 @@ fun DigitizerStudioScreen(
 @Composable
 private fun CameraLensSection(
     selectedCategory: String,
+    onBeforePermissionRequest: () -> Unit = {},
     onDigitizePhoto: (File) -> Unit
 ) {
     val context = LocalContext.current
@@ -295,7 +297,10 @@ private fun CameraLensSection(
                 )
                 Spacer(modifier = Modifier.height(20.dp))
                 Button(
-                    onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onClick = {
+                        onBeforePermissionRequest()
+                        permissionLauncher.launch(Manifest.permission.CAMERA)
+                    },
                     shape = CircleShape,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()

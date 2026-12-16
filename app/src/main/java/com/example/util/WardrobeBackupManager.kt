@@ -34,10 +34,19 @@ data class BackupInspectSummary(
 
 data class BackupRestoreResult(
     val restoredGarments: Int,
+    val repairedPhotos: Int = 0,
+    val skippedDuplicates: Int = 0,
     val restoredSavedOutfits: Int,
     val restoredCustomPalettes: Int,
     val restoredPackingTrips: Int,
+    val restoredFavoritePalettes: Int = 0,
+    val restoredWearLogEntries: Int = 0,
     val replacedExisting: Boolean
+)
+
+data class StagedBackupResult(
+    val stagedFile: File,
+    val summary: BackupInspectSummary
 )
 
 /**
@@ -75,16 +84,28 @@ object WardrobeBackupManager {
         val packingItems = repository.getAllPackingItemsOnce()
         val now = System.currentTimeMillis()
 
-        val imageFiles = mutableMapOf<String, File>()
+        val imageSources = linkedMapOf<String, () -> InputStream?>()
         val clothesJson = JSONArray()
         for (item in clothes) {
-            val fileObj = item.filePath.takeIf { it.isNotBlank() }?.let { File(it) }
-            val relativeImageName = if (fileObj != null && fileObj.exists() && fileObj.isFile) {
-                val safeName = "garment_${item.id}_${sanitizeFileName(fileObj.name)}"
-                imageFiles[safeName] = fileObj
-                safeName
-            } else {
-                ""
+            val rawPath = item.filePath.trim()
+            val fileObj = rawPath.takeIf { it.isNotBlank() && !it.startsWith("content://") }?.let { File(it) }
+            val relativeImageName = when {
+                fileObj != null && fileObj.exists() && fileObj.isFile && fileObj.length() > 0L -> {
+                    val safeName = "garment_${item.id}_${sanitizeFileName(fileObj.name)}"
+                    imageSources[safeName] = { fileObj.inputStream() }
+                    safeName
+                }
+                rawPath.startsWith("content://") -> {
+                    val safeName = "garment_${item.id}_photo.jpg"
+                    val uri = runCatching { Uri.parse(rawPath) }.getOrNull()
+                    if (uri != null) {
+                        imageSources[safeName] = { context.contentResolver.openInputStream(uri) }
+                        safeName
+                    } else {
+                        ""
+                    }
+                }
+                else -> ""
             }
             clothesJson.put(
                 JSONObject().apply {
@@ -210,16 +231,21 @@ object WardrobeBackupManager {
             put("settings", settingsJson)
         }
 
+        var exportedImagesCount = 0
         ZipOutputStream(outputStream.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
             zip.write(root.toString(2).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
 
-            for ((safeName, file) in imageFiles) {
-                zip.putNextEntry(ZipEntry("$IMAGES_PREFIX$safeName"))
-                file.inputStream().use { input -> input.copyTo(zip) }
-                zip.closeEntry()
+            for ((safeName, openStream) in imageSources) {
+                openStream()?.use { input ->
+                    zip.putNextEntry(ZipEntry("$IMAGES_PREFIX$safeName"))
+                    input.copyTo(zip)
+                    zip.closeEntry()
+                    exportedImagesCount++
+                }
             }
+            zip.flush()
         }
 
         return BackupInspectSummary(
@@ -231,8 +257,50 @@ object WardrobeBackupManager {
             customPaletteCount = customPalettes.size,
             favoritePaletteCount = favoritePalettes.size,
             packingTripCount = packingTrips.size,
-            imageFileCount = imageFiles.size
+            imageFileCount = exportedImagesCount
         )
+    }
+
+    /**
+     * Copies a SAF backup archive into a verified private cache file once and inspects it.
+     * Ensures the subsequent Merge/Replace confirmation never fails on transient content:// URIs.
+     */
+    fun stageAndInspectBackupUri(context: Context, uri: Uri): StagedBackupResult {
+        val stagedFile = File(
+            context.cacheDir,
+            "wada_staged_restore_${System.currentTimeMillis()}.zip"
+        )
+        try {
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Unable to read backup archive")
+            stream.use { input ->
+                stagedFile.outputStream().buffered().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            val summary = inspectBackupFile(stagedFile)
+            return StagedBackupResult(stagedFile = stagedFile, summary = summary)
+        } catch (t: Throwable) {
+            runCatching { stagedFile.delete() }
+            throw t
+        }
+    }
+
+    fun inspectBackupFile(archiveFile: File): BackupInspectSummary {
+        archiveFile.inputStream().use { input ->
+            return inspectBackupStream(input)
+        }
+    }
+
+    suspend fun importBackupFile(
+        context: Context,
+        archiveFile: File,
+        repository: ClothingRepository,
+        replaceExisting: Boolean
+    ): BackupRestoreResult {
+        archiveFile.inputStream().use { input ->
+            return importBackupStream(context, input, repository, replaceExisting)
+        }
     }
 
     fun inspectBackupUri(context: Context, uri: Uri): BackupInspectSummary {
@@ -243,16 +311,24 @@ object WardrobeBackupManager {
 
     fun inspectBackupStream(inputStream: InputStream): BackupInspectSummary {
         var manifestText: String? = null
+        var bestManifestDepth = Int.MAX_VALUE
         var imageCount = 0
 
         ZipInputStream(inputStream.buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory) {
-                    if (entry.name == MANIFEST_ENTRY) {
-                        manifestText = readZipEntryBytes(zip).toString(Charsets.UTF_8)
-                    } else if (entry.name.startsWith(IMAGES_PREFIX)) {
-                        imageCount++
+                    val normalized = normalizeZipEntryPath(entry.name)
+                    if (normalized != null) {
+                        if (isManifestPath(normalized)) {
+                            val depth = normalized.count { it == '/' }
+                            if (depth < bestManifestDepth) {
+                                manifestText = readZipEntryBytes(zip).toString(Charsets.UTF_8)
+                                bestManifestDepth = depth
+                            }
+                        } else if (extractImageRelativeName(normalized) != null) {
+                            imageCount++
+                        }
                     }
                 }
                 zip.closeEntry()
@@ -293,25 +369,41 @@ object WardrobeBackupManager {
         replaceExisting: Boolean
     ): BackupRestoreResult {
         var manifestText: String? = null
+        var bestManifestDepth = Int.MAX_VALUE
         val restoredImagePaths = mutableMapOf<String, String>()
+        val extractedTempFiles = mutableListOf<File>()
+        val importBatchStamp = System.currentTimeMillis()
 
         ZipInputStream(inputStream.buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory) {
-                    if (entry.name == MANIFEST_ENTRY) {
-                        manifestText = readZipEntryBytes(zip).toString(Charsets.UTF_8)
-                    } else if (entry.name.startsWith(IMAGES_PREFIX)) {
-                        val rawName = entry.name.removePrefix(IMAGES_PREFIX)
-                        val safeName = sanitizeFileName(rawName)
-                        if (safeName.isNotBlank()) {
-                            val targetFile = File(
-                                context.filesDir,
-                                "restored_${System.currentTimeMillis()}_$safeName"
-                            )
-                            val bytes = readZipEntryBytes(zip)
-                            targetFile.writeBytes(bytes)
-                            restoredImagePaths[rawName] = targetFile.absolutePath
+                    val normalized = normalizeZipEntryPath(entry.name)
+                    if (normalized != null) {
+                        if (isManifestPath(normalized)) {
+                            val depth = normalized.count { it == '/' }
+                            if (depth < bestManifestDepth) {
+                                manifestText = readZipEntryBytes(zip).toString(Charsets.UTF_8)
+                                bestManifestDepth = depth
+                            }
+                        } else {
+                            val relativeImageName = extractImageRelativeName(normalized)
+                            if (relativeImageName != null) {
+                                val safeName = sanitizeFileName(relativeImageName)
+                                if (safeName.isNotBlank()) {
+                                    val targetFile = File(
+                                        context.filesDir,
+                                        "restored_${importBatchStamp}_${extractedTempFiles.size}_$safeName"
+                                    )
+                                    val bytes = readZipEntryBytes(zip)
+                                    if (bytes.isNotEmpty()) {
+                                        targetFile.writeBytes(bytes)
+                                        extractedTempFiles.add(targetFile)
+                                        restoredImagePaths[relativeImageName] = targetFile.absolutePath
+                                        restoredImagePaths.putIfAbsent(safeName, targetFile.absolutePath)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -360,12 +452,15 @@ object WardrobeBackupManager {
         val clothingIdMap = mutableMapOf<Int, Int>()
         val clothesArray = root.optJSONArray("clothingItems") ?: JSONArray()
         var restoredGarments = 0
+        var repairedPhotos = 0
+        var skippedDuplicates = 0
+        val referencedRestoredPaths = mutableSetOf<String>()
 
         for (i in 0 until clothesArray.length()) {
             val obj = clothesArray.optJSONObject(i) ?: continue
             val oldId = obj.optInt("id", 0)
-            val imageName = obj.optString("imageName", "")
-            val restoredPath = restoredImagePaths[imageName] ?: ""
+            val imageName = obj.optString("imageName", "").trim()
+            val restoredPath = resolveRestoredImagePath(imageName, restoredImagePaths)
             val category = obj.optString("category", "Tops")
             val hexColor = obj.optString("hexColor", "#1D2A44")
             val dateAdded = obj.optLong("dateAdded", System.currentTimeMillis())
@@ -382,9 +477,14 @@ object WardrobeBackupManager {
 
             if (duplicateMatch != null) {
                 clothingIdMap[oldId] = duplicateMatch.id
-                // Clean up unused restored image copy for duplicate item
-                if (restoredPath.isNotBlank()) {
-                    runCatching { File(restoredPath).delete() }
+                val existingPhotoMissing = duplicateMatch.filePath.isBlank() ||
+                    !File(duplicateMatch.filePath).let { it.exists() && it.isFile && it.length() > 0L }
+                if (existingPhotoMissing && restoredPath.isNotBlank()) {
+                    repository.updateGarmentFilePath(duplicateMatch.id, restoredPath)
+                    referencedRestoredPaths.add(restoredPath)
+                    repairedPhotos++
+                } else {
+                    skippedDuplicates++
                 }
             } else {
                 val insertedId = repository.insertClothingReturningId(
@@ -405,7 +505,17 @@ object WardrobeBackupManager {
                     )
                 ).toInt()
                 clothingIdMap[oldId] = insertedId
+                if (restoredPath.isNotBlank()) {
+                    referencedRestoredPaths.add(restoredPath)
+                }
                 restoredGarments++
+            }
+        }
+
+        // Remove any extracted image files that were not linked to inserted or repaired garments
+        for (file in extractedTempFiles) {
+            if (file.absolutePath !in referencedRestoredPaths) {
+                runCatching { file.delete() }
             }
         }
 
@@ -449,12 +559,17 @@ object WardrobeBackupManager {
         }
 
         // 3. Favorite palettes
+        val existingFavIds = if (replaceExisting) emptySet() else repository.getFavoritePaletteRecordsOnce().map { it.combinationId }.toSet()
         val favArray = root.optJSONArray("favoritePalettes") ?: JSONArray()
+        var restoredFavorites = 0
         for (i in 0 until favArray.length()) {
             val obj = favArray.optJSONObject(i) ?: continue
             val oldComboId = obj.optInt("combinationId", 0)
             val resolvedComboId = customComboIdMap[oldComboId] ?: oldComboId
             if (resolvedComboId > 0) {
+                if (resolvedComboId !in existingFavIds) {
+                    restoredFavorites++
+                }
                 repository.upsertFavoritePaletteRecord(
                     FavoritePalette(
                         combinationId = resolvedComboId,
@@ -512,6 +627,7 @@ object WardrobeBackupManager {
         // 5. Wear log entries
         val existingLogs = if (replaceExisting) emptyList() else repository.getWearLogOnce()
         val wearLogArray = root.optJSONArray("wearLogEntries") ?: JSONArray()
+        var restoredWearLogs = 0
         for (i in 0 until wearLogArray.length()) {
             val obj = wearLogArray.optJSONObject(i) ?: continue
             val wornAt = obj.optLong("wornAtMillis", System.currentTimeMillis())
@@ -539,6 +655,7 @@ object WardrobeBackupManager {
                         occasion = obj.optString("occasion", "")
                     )
                 )
+                restoredWearLogs++
             }
         }
 
@@ -603,11 +720,54 @@ object WardrobeBackupManager {
 
         return BackupRestoreResult(
             restoredGarments = restoredGarments,
+            repairedPhotos = repairedPhotos,
+            skippedDuplicates = skippedDuplicates,
             restoredSavedOutfits = restoredOutfits,
             restoredCustomPalettes = restoredCustomPalettes,
             restoredPackingTrips = restoredTrips,
+            restoredFavoritePalettes = restoredFavorites,
+            restoredWearLogEntries = restoredWearLogs,
             replacedExisting = replaceExisting
         )
+    }
+
+    private fun normalizeZipEntryPath(rawEntryName: String): String? {
+        val cleaned = rawEntryName
+            .replace('\\', '/')
+            .trim()
+            .trimStart('/')
+            .removePrefix("./")
+        if (cleaned.isBlank()) return null
+        val segments = cleaned.split('/').filter { it.isNotBlank() && it != "." }
+        if (segments.isEmpty() || segments.any { it == ".." }) return null
+        return segments.joinToString("/")
+    }
+
+    private fun isManifestPath(normalizedPath: String): Boolean {
+        return normalizedPath == MANIFEST_ENTRY || normalizedPath.endsWith("/$MANIFEST_ENTRY")
+    }
+
+    private fun extractImageRelativeName(normalizedPath: String): String? {
+        val directPrefix = IMAGES_PREFIX
+        val nestedMarker = "/$IMAGES_PREFIX"
+        val afterPrefix = when {
+            normalizedPath.startsWith(directPrefix) -> normalizedPath.removePrefix(directPrefix)
+            normalizedPath.contains(nestedMarker) -> normalizedPath.substringAfter(nestedMarker)
+            else -> return null
+        }
+        return afterPrefix.takeIf { it.isNotBlank() }
+    }
+
+    private fun resolveRestoredImagePath(
+        imageName: String,
+        restoredImagePaths: Map<String, String>
+    ): String {
+        if (imageName.isBlank()) return ""
+        val normalized = imageName.replace('\\', '/').trimStart('/')
+        return restoredImagePaths[imageName]
+            ?: restoredImagePaths[normalized]
+            ?: restoredImagePaths[sanitizeFileName(normalized)]
+            ?: ""
     }
 
     private fun readZipEntryBytes(zip: ZipInputStream): ByteArray {

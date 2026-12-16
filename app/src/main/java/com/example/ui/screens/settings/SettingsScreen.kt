@@ -1,6 +1,6 @@
 package com.example.ui.screens.settings
 
-import android.net.Uri
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,7 +44,7 @@ import com.example.ui.screens.dialogs.CategoriesDialog
 import com.example.ui.theme.WadaShapes
 import com.example.ui.theme.buildWadaText
 import com.example.util.AppLocaleManager
-import com.example.util.BackupInspectSummary
+import com.example.util.BackupRestoreResult
 import com.example.util.ColorUtils
 import com.example.util.LocalAccessibilityCapabilities
 import com.example.util.LocalAdaptiveLayoutSpec
@@ -79,7 +79,8 @@ fun SettingsScreen(
     val borderWidth = if (accessibility.isHighContrastActive) 1.5.dp else 1.dp
 
     var showCategoriesDialog by remember { mutableStateOf(false) }
-    var pendingRestore by remember { mutableStateOf<Pair<Uri, BackupInspectSummary>?>(null) }
+    val pendingRestore by viewModel.pendingBackupRestore.collectAsState()
+    val isProcessingBackup by viewModel.isProcessingBackup.collectAsState()
     val monetMode by viewModel.monetMode.collectAsState()
     val localizedCategoriesText = remember(categories, selectedLanguage, context) {
         categories.joinToString(", ") { WadaColorLocalizer.localizedCategory(context, it) }
@@ -115,16 +116,12 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            viewModel.inspectWardrobeBackup(context, uri) { result ->
-                result.onSuccess { summary ->
-                    pendingRestore = uri to summary
-                }.onFailure {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.toast_backup_error),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+            viewModel.inspectWardrobeBackup(context, uri) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_backup_error),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -506,12 +503,34 @@ fun SettingsScreen(
                     }
                 }
 
+                if (isProcessingBackup) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_backup_processing),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     FilledTonalButton(
-                        onClick = { exportBackupLauncher.launch("wada_wardrobe_backup.zip") },
+                        onClick = {
+                            viewModel.suppressNextBackgroundPrompt()
+                            exportBackupLauncher.launch("wada_wardrobe_backup.zip")
+                        },
+                        enabled = !isProcessingBackup,
                         shape = CircleShape,
                         modifier = Modifier
                             .weight(1f)
@@ -533,10 +552,17 @@ fun SettingsScreen(
 
                     OutlinedButton(
                         onClick = {
+                            viewModel.suppressNextBackgroundPrompt()
                             importBackupLauncher.launch(
-                                arrayOf("application/zip", "application/octet-stream", "*/*")
+                                arrayOf(
+                                    "application/zip",
+                                    "application/x-zip-compressed",
+                                    "application/octet-stream",
+                                    "*/*"
+                                )
                             )
                         },
+                        enabled = !isProcessingBackup,
                         shape = CircleShape,
                         modifier = Modifier
                             .weight(1f)
@@ -719,22 +745,13 @@ fun SettingsScreen(
         )
     }
 
-    pendingRestore?.let { (uri, summary) ->
+    pendingRestore?.let { pending ->
         BackupRestorePreviewDialog(
-            summary = summary,
+            summary = pending.summary,
             onMerge = {
-                pendingRestore = null
-                viewModel.importWardrobeBackup(context, uri, replaceExisting = false) { result ->
+                viewModel.confirmPendingBackupImport(context, replaceExisting = false) { result ->
                     result.onSuccess { restored ->
-                        Toast.makeText(
-                            context,
-                            context.getString(
-                                R.string.toast_backup_imported,
-                                restored.restoredGarments.toString(),
-                                restored.restoredSavedOutfits.toString()
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        showBackupRestoreToast(context, restored)
                     }.onFailure {
                         Toast.makeText(
                             context,
@@ -745,18 +762,9 @@ fun SettingsScreen(
                 }
             },
             onReplace = {
-                pendingRestore = null
-                viewModel.importWardrobeBackup(context, uri, replaceExisting = true) { result ->
+                viewModel.confirmPendingBackupImport(context, replaceExisting = true) { result ->
                     result.onSuccess { restored ->
-                        Toast.makeText(
-                            context,
-                            context.getString(
-                                R.string.toast_backup_imported,
-                                restored.restoredGarments.toString(),
-                                restored.restoredSavedOutfits.toString()
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        showBackupRestoreToast(context, restored)
                     }.onFailure {
                         Toast.makeText(
                             context,
@@ -766,7 +774,35 @@ fun SettingsScreen(
                     }
                 }
             },
-            onDismiss = { pendingRestore = null }
+            onDismiss = { viewModel.dismissPendingBackupRestore() }
         )
     }
+}
+
+private fun showBackupRestoreToast(
+    context: Context,
+    restored: BackupRestoreResult
+) {
+    val message = when {
+        restored.repairedPhotos > 0 -> context.getString(
+            R.string.toast_backup_imported_repaired,
+            restored.restoredGarments.toString(),
+            restored.repairedPhotos.toString(),
+            restored.restoredSavedOutfits.toString()
+        )
+        restored.restoredGarments == 0 &&
+            restored.restoredSavedOutfits == 0 &&
+            restored.restoredCustomPalettes == 0 &&
+            restored.restoredPackingTrips == 0 &&
+            restored.skippedDuplicates > 0 -> context.getString(
+            R.string.toast_backup_up_to_date,
+            restored.skippedDuplicates.toString()
+        )
+        else -> context.getString(
+            R.string.toast_backup_imported,
+            restored.restoredGarments.toString(),
+            restored.restoredSavedOutfits.toString()
+        )
+    }
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }

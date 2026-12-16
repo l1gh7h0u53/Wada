@@ -99,6 +99,7 @@ fun RecreatablePalettesScreen(
     selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     favoritePaletteIds: Set<Int> = emptySet(),
     onToggleFavoritePalette: (WadaCombination) -> Unit = {},
+    onBeforeExternalLaunch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBackToAsk ?: onExitToNormalApp)
@@ -423,6 +424,7 @@ fun RecreatablePalettesScreen(
                                 },
                                 onToggleFavorite = { handleBookmarkToggle(match.combination) },
                                 onExportPng = {
+                                    onBeforeExternalLaunch()
                                     PaletteExportHelper.exportAndSharePalette(
                                         context,
                                         match.combination,

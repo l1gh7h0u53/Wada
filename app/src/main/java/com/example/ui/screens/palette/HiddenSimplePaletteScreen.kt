@@ -141,6 +141,7 @@ fun HiddenSimplePaletteScreen(
     selectedLanguage: SupportedLanguage = SupportedLanguage.EN,
     favoritePaletteIds: Set<Int> = emptySet(),
     onToggleFavoritePalette: (WadaCombination) -> Unit = {},
+    onBeforeExternalLaunch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -463,6 +464,7 @@ fun HiddenSimplePaletteScreen(
                                 },
                                 onToggleFavorite = { handleToggleFavorite(splitDetailCombo) },
                                 onExportPng = {
+                                    onBeforeExternalLaunch()
                                     PaletteExportHelper.exportAndSharePalette(
                                         context,
                                         splitDetailCombo,
@@ -650,6 +652,7 @@ fun HiddenSimplePaletteScreen(
                             },
                             onToggleFavorite = { handleToggleFavorite(detailCombo) },
                             onExportPng = {
+                                onBeforeExternalLaunch()
                                 PaletteExportHelper.exportAndSharePalette(
                                     context,
                                     detailCombo,

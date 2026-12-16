@@ -86,4 +86,7 @@ interface ClothingDao {
 
     @Query("UPDATE clothing_items SET colorGroup = :colorGroup, wadaColorName = :wadaColorName WHERE id = :id")
     suspend fun updateColorMetadata(id: Int, colorGroup: String, wadaColorName: String)
+
+    @Query("UPDATE clothing_items SET filePath = :filePath WHERE id = :id")
+    suspend fun updateFilePath(id: Int, filePath: String)
 }

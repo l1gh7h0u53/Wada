@@ -61,7 +61,8 @@ fun ColorGapAndShoppingDialog(
     wadaColors: List<WadaColor>,
     selectedLanguage: SupportedLanguage,
     onAnalyzeCandidateHex: (String) -> ShoppingCompanionResult,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onBeforeExternalLaunch: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val adaptive = LocalAdaptiveLayoutSpec.current
@@ -107,6 +108,7 @@ fun ColorGapAndShoppingDialog(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            onBeforeExternalLaunch()
             cameraThumbLauncher.launch(null)
         }
     }
@@ -379,6 +381,7 @@ fun ColorGapAndShoppingDialog(
                             ) {
                                 OutlinedButton(
                                     onClick = {
+                                        onBeforeExternalLaunch()
                                         photoPickerLauncher.launch(
                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                         )
@@ -399,6 +402,7 @@ fun ColorGapAndShoppingDialog(
                                             context,
                                             Manifest.permission.CAMERA
                                         ) == PackageManager.PERMISSION_GRANTED
+                                        onBeforeExternalLaunch()
                                         if (granted) {
                                             cameraThumbLauncher.launch(null)
                                         } else {

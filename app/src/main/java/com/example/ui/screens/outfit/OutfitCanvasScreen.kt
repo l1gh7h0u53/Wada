@@ -239,6 +239,7 @@ fun OutfitCanvasScreen(
                     onToggleFavorite = { toggleFavoriteWithFeedback(combo) },
                     onShowInfo = { showHarmonyInfoDialog = true },
                     onExportPng = {
+                        viewModel.suppressNextBackgroundPrompt()
                         PaletteExportHelper.exportAndSharePalette(context, combo, wadaColors, selectedLanguage)
                         val formattedId = AppLocaleManager.ltrIsolate(
                             AppLocaleManager.formatInteger(combo.id, selectedLanguage)
@@ -324,6 +325,7 @@ fun OutfitCanvasScreen(
                 if (WeatherService.hasCoarseLocationPermission(context)) {
                     viewModel.enableWeatherSuggestions(context)
                 } else {
+                    viewModel.suppressNextBackgroundPrompt()
                     coarseLocationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                 }
             },
@@ -651,6 +653,7 @@ fun OutfitCanvasScreen(
             isFavorite = combo.id in favoritePaletteIds,
             onToggleFavorite = { toggleFavoriteWithFeedback(combo) },
             onExportPng = {
+                viewModel.suppressNextBackgroundPrompt()
                 PaletteExportHelper.exportAndSharePalette(context, combo, wadaColors, selectedLanguage)
                 val formattedId = AppLocaleManager.ltrIsolate(
                     AppLocaleManager.formatInteger(combo.id, selectedLanguage)
@@ -661,6 +664,7 @@ fun OutfitCanvasScreen(
                     Toast.LENGTH_SHORT
                 ).show()
             },
+            onBeforeExternalLaunch = { viewModel.suppressNextBackgroundPrompt() },
             onDismiss = { showHarmonyInfoDialog = false }
         )
     }
