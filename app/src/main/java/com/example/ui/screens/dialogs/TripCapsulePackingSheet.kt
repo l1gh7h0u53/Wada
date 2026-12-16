@@ -37,6 +37,7 @@ import com.example.data.PackingListItem
 import com.example.data.PackingTrip
 import com.example.data.WadaCombination
 import com.example.data.WardrobeSeason
+import com.example.ui.components.AdaptiveChipStrip
 import com.example.ui.components.AdaptiveTwoPaneLayout
 import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.theme.WadaShapes
@@ -48,6 +49,7 @@ import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorLocalizer
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TripCapsulePackingDialog(
     trips: List<PackingTrip>,
@@ -95,8 +97,9 @@ fun TripCapsulePackingDialog(
                 MaterialTheme.colorScheme.outlineVariant
             ),
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = 920.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .widthIn(max = if (adaptive.isTabletOrFoldableMode) 920.dp else 420.dp)
                 .heightIn(max = 720.dp)
                 .testTag("trip_packing_dialog")
         ) {
@@ -167,12 +170,15 @@ fun TripCapsulePackingDialog(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items((3..7).toList()) { d ->
+                            AdaptiveChipStrip(
+                                horizontalSpacing = 6.dp,
+                                verticalSpacing = 2.dp
+                            ) {
+                                (3..7).forEach { d ->
                                     FilterChip(
                                         selected = days == d,
                                         onClick = { days = d },
-                                        label = { Text("${d}d") },
+                                        label = { Text("${d}d", maxLines = 1) },
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .testTag("packing_days_chip_$d")
@@ -182,12 +188,15 @@ fun TripCapsulePackingDialog(
                         }
 
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(WardrobeSeason.entries) { season ->
+                            AdaptiveChipStrip(
+                                horizontalSpacing = 6.dp,
+                                verticalSpacing = 2.dp
+                            ) {
+                                WardrobeSeason.entries.forEach { season ->
                                     FilterChip(
                                         selected = selectedSeason == season,
                                         onClick = { selectedSeason = season },
-                                        label = { Text(localizedSeasonName(season)) },
+                                        label = { Text(localizedSeasonName(season), maxLines = 1) },
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     )
                                 }
@@ -277,12 +286,17 @@ fun TripCapsulePackingDialog(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("build_save_packing_btn")
                             ) {
                                 Icon(Icons.Filled.Luggage, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.packing_generate_save_btn), fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = stringResource(R.string.packing_generate_save_btn),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
 
@@ -353,9 +367,13 @@ fun TripCapsulePackingDialog(
                                         onClick = { selectedTripId = trip.id },
                                         label = { Text("${trip.name} (${trip.days}d)") },
                                         trailingIcon = {
-                                            IconButton(
-                                                onClick = { onDeleteTrip(trip.id) },
-                                                modifier = Modifier.size(20.dp)
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .size(24.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable { onDeleteTrip(trip.id) }
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Delete,
@@ -442,14 +460,22 @@ fun TripCapsulePackingDialog(
                                         onClick = { mobileTab = 0 },
                                         shape = SegmentedButtonDefaults.itemShape(0, 2)
                                     ) {
-                                        Text(stringResource(R.string.packing_generate_save_btn))
+                                        Text(
+                                            text = stringResource(R.string.packing_generate_save_btn),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     SegmentedButton(
                                         selected = mobileTab == 1,
                                         onClick = { mobileTab = 1 },
                                         shape = SegmentedButtonDefaults.itemShape(1, 2)
                                     ) {
-                                        Text("${trips.size} Lists")
+                                        Text(
+                                            text = "${trips.size} Lists",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))

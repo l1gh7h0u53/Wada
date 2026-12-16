@@ -2,8 +2,10 @@ package com.example.ui.screens.dialogs
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Restore
@@ -16,12 +18,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.theme.WadaShapes
 import com.example.util.BackupInspectSummary
 import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 
 @Composable
 fun BackupRestorePreviewDialog(
@@ -31,7 +36,11 @@ fun BackupRestorePreviewDialog(
     onDismiss: () -> Unit
 ) {
     val accessibility = LocalAccessibilityCapabilities.current
-    Dialog(onDismissRequest = onDismiss) {
+    val adaptive = LocalAdaptiveLayoutSpec.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Card(
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -41,12 +50,15 @@ fun BackupRestorePreviewDialog(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 520.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .widthIn(max = if (adaptive.isTabletOrFoldableMode) 520.dp else 380.dp)
+                .heightIn(max = 680.dp)
                 .testTag("backup_restore_preview_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -113,12 +125,14 @@ fun BackupRestorePreviewDialog(
                         shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("backup_merge_btn")
                     ) {
                         Text(
                             text = stringResource(R.string.backup_restore_merge_btn),
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     OutlinedButton(
@@ -129,12 +143,14 @@ fun BackupRestorePreviewDialog(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("backup_replace_btn")
                     ) {
                         Text(
                             text = stringResource(R.string.backup_restore_replace_btn),
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

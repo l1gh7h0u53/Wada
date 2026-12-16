@@ -17,11 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -48,11 +46,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import com.example.ui.components.AdaptiveChipStrip
 import com.example.ui.components.AdaptiveTwoPaneLayout
 import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.theme.WadaShapes
@@ -72,6 +72,7 @@ import java.util.concurrent.Executors
  * DigitizerStudioScreen allows digitizing real garments via CameraX
  * or generating virtual swatches using Wada's pigment laboratory.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DigitizerStudioScreen(
     viewModel: WardrobeViewModel,
@@ -109,7 +110,11 @@ fun DigitizerStudioScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     icon = { Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 ) {
-                    Text(stringResource(R.string.digitizer_tab_camera))
+                    Text(
+                        text = stringResource(R.string.digitizer_tab_camera),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 SegmentedButton(
                     selected = activeStudioMode == 1,
@@ -117,13 +122,17 @@ fun DigitizerStudioScreen(
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     icon = { Icon(Icons.Filled.ColorLens, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 ) {
-                    Text(stringResource(R.string.digitizer_tab_swatch))
+                    Text(
+                        text = stringResource(R.string.digitizer_tab_swatch),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Apparel Category Selector Pill Row
+            // Apparel Category Selector Pill Flow
             Text(
                 text = stringResource(R.string.digitizer_assign_category),
                 style = MaterialTheme.typography.labelSmall,
@@ -131,23 +140,31 @@ fun DigitizerStudioScreen(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { heading() }
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+            Spacer(modifier = Modifier.height(4.dp))
+            AdaptiveChipStrip(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 2.dp
             ) {
-                items(categories) { cat ->
+                categories.forEach { cat ->
                     val isSelected = selectedCategory == cat
                     FilterChip(
                         selected = isSelected,
                         onClick = { selectedCategory = cat },
-                        label = { Text(WadaColorLocalizer.localizedCategory(context, cat)) },
+                        label = {
+                            Text(
+                                text = WadaColorLocalizer.localizedCategory(context, cat),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         shape = WadaShapes.FilterPill,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        modifier = Modifier.testTag("digitize_cat_chip_$cat")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("digitize_cat_chip_$cat")
                     )
                 }
             }
@@ -666,8 +683,10 @@ private fun SwatchCanvasSection(
                 Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    stringResource(R.string.digitizer_save_to_cat, localizedCategory),
-                    style = MaterialTheme.typography.labelLarge
+                    text = stringResource(R.string.digitizer_save_to_cat, localizedCategory),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

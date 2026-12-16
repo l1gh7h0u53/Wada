@@ -677,7 +677,7 @@ class OfflineFeaturesSuiteTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("outfit_save_look_btn").assertExists().performClick()
+        composeTestRule.onNodeWithTag("outfit_save_look_btn").assertExists().performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("save_outfit_dialog").assertExists()
         composeTestRule.onNodeWithTag("confirm_save_outfit_btn").performClick()
@@ -685,7 +685,7 @@ class OfflineFeaturesSuiteTest {
             viewModel.savedOutfits.value.size == 1
         }
 
-        composeTestRule.onNodeWithTag("outfit_wore_today_btn").performClick()
+        composeTestRule.onNodeWithTag("outfit_wore_today_btn").performScrollTo().performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             viewModel.wearLogEntries.value.isNotEmpty()
         }
@@ -729,9 +729,10 @@ class OfflineFeaturesSuiteTest {
         composeTestRule.onNodeWithTag("close_trip_packing_dialog_btn").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("closet_planning_hub_row")
-            .performScrollToNode(hasTestTag("closet_hub_custom_palette_btn"))
-        composeTestRule.onNodeWithTag("closet_hub_custom_palette_btn").assertExists().performClick()
+        composeTestRule.onNodeWithTag("closet_hub_custom_palette_btn")
+            .performScrollTo()
+            .assertExists()
+            .performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("custom_palette_builder_dialog").assertExists()
     }

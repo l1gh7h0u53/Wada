@@ -68,6 +68,7 @@ import com.example.data.WadaCombination
 import com.example.data.WardrobeSeason
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.example.ui.components.AdaptiveChipStrip
 import com.example.ui.components.AdaptiveTwoPaneLayout
 import com.example.ui.components.DailyStyleInspirationCard
 import com.example.ui.components.DaltonizerSwatchPatternOverlay
@@ -109,6 +110,7 @@ import com.example.viewmodel.WardrobeViewModel
  * @param onNavigateToCloset Callback to view the full wardrobe closet
  * @param onNavigateToDigitizer Callback to launch the camera color digitizer
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OutfitCanvasScreen(
     viewModel: WardrobeViewModel,
@@ -412,13 +414,10 @@ fun OutfitCanvasScreen(
                 )
             }
 
-            // Top-Right: Lookbook + Bookmarked Favorite Palettes bottom sheet
+            // Top-Right: Lookbook + Bookmarked Favorite Palettes (stays single-row on phones, wraps only if ultra-narrow)
             val accessibility = LocalAccessibilityCapabilities.current
             val bookmarksCd = stringResource(R.string.cd_open_favorite_palettes)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            val lookbookActionBtn: @Composable (Modifier) -> Unit = { btnMod ->
                 Surface(
                     onClick = { showLookbookSheet = true },
                     shape = CircleShape,
@@ -436,14 +435,14 @@ fun OutfitCanvasScreen(
                             defaultAlpha = 0.45f
                         )
                     ),
-                    modifier = Modifier
+                    modifier = btnMod
                         .heightIn(min = 48.dp)
                         .testTag("outfit_open_lookbook_btn")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CalendarMonth,
@@ -453,7 +452,7 @@ fun OutfitCanvasScreen(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (savedOutfits.isNotEmpty()) {
@@ -461,14 +460,15 @@ fun OutfitCanvasScreen(
                             } else {
                                 stringResource(R.string.lookbook_open_btn)
                             },
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-
+            }
+            val favoritesActionBtn: @Composable (Modifier) -> Unit = { btnMod ->
                 Surface(
                     onClick = { showFavoritePalettesSheet = true },
                     shape = CircleShape,
@@ -490,15 +490,15 @@ fun OutfitCanvasScreen(
                             defaultAlpha = 0.45f
                         )
                     ),
-                    modifier = Modifier
+                    modifier = btnMod
                         .heightIn(min = 48.dp)
                         .semantics { contentDescription = bookmarksCd }
                         .testTag("outfit_favorite_palettes_sheet_btn")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
                     ) {
                         Icon(
                             imageVector = if (favoritePalettes.isNotEmpty()) Icons.Filled.Bookmarks else Icons.Outlined.Bookmarks,
@@ -508,7 +508,7 @@ fun OutfitCanvasScreen(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (favoritePalettes.isNotEmpty()) {
@@ -516,7 +516,7 @@ fun OutfitCanvasScreen(
                             } else {
                                 stringResource(R.string.favorite_palettes_title)
                             },
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (favoritePalettes.isNotEmpty()) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
@@ -529,38 +529,68 @@ fun OutfitCanvasScreen(
                     }
                 }
             }
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp)
+            ) {
+                if (maxWidth < 210.dp) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        lookbookActionBtn(Modifier)
+                        favoritesActionBtn(Modifier)
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        lookbookActionBtn(Modifier.weight(1f, fill = false))
+                        favoritesActionBtn(Modifier.weight(1f, fill = false))
+                    }
+                }
+            }
         }
 
-        // Optional Season filter strip (skips in-laundry items automatically in matching)
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 6.dp)
-                .testTag("outfit_season_filter_row")
-        ) {
-            items(WardrobeSeason.entries) { season ->
-                val isSelected = activeSeasonFilter == season
-                val labelRes = when (season) {
-                    WardrobeSeason.ALL -> R.string.season_all
-                    WardrobeSeason.SPRING -> R.string.season_spring
-                    WardrobeSeason.SUMMER -> R.string.season_summer
-                    WardrobeSeason.AUTUMN -> R.string.season_autumn
-                    WardrobeSeason.WINTER -> R.string.season_winter
+        // Optional Season filter strip (single-line scroll on mobile, wrapping FlowRow on tablet)
+        val seasonFilterBarBlock: @Composable () -> Unit = {
+            AdaptiveChipStrip(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 2.dp,
+                modifier = Modifier.testTag("outfit_season_filter_row")
+            ) {
+                WardrobeSeason.entries.forEach { season ->
+                    val isSelected = activeSeasonFilter == season
+                    val labelRes = when (season) {
+                        WardrobeSeason.ALL -> R.string.season_all
+                        WardrobeSeason.SPRING -> R.string.season_spring
+                        WardrobeSeason.SUMMER -> R.string.season_summer
+                        WardrobeSeason.AUTUMN -> R.string.season_autumn
+                        WardrobeSeason.WINTER -> R.string.season_winter
+                    }
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { viewModel.setSeasonFilter(season) },
+                        label = {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        shape = WadaShapes.FilterPill,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("outfit_season_chip_${season.code.lowercase()}")
+                    )
                 }
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { viewModel.setSeasonFilter(season) },
-                    label = {
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    shape = WadaShapes.FilterPill,
-                    modifier = Modifier.testTag("outfit_season_chip_${season.code.lowercase()}")
-                )
             }
         }
 
@@ -575,9 +605,10 @@ fun OutfitCanvasScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(top = 6.dp, bottom = adaptive.bottomChromeClearanceDp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(top = 4.dp, bottom = adaptive.bottomChromeClearanceDp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    seasonFilterBarBlock()
                     heroOrEmptyBlock()
                     if (showQuickBar) {
                         quickBarBlock()
@@ -592,9 +623,10 @@ fun OutfitCanvasScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(top = 6.dp, bottom = adaptive.bottomChromeClearanceDp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(top = 4.dp, bottom = adaptive.bottomChromeClearanceDp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    seasonFilterBarBlock()
                     heroOrEmptyBlock()
                 }
             },
@@ -1041,79 +1073,138 @@ private fun MinimalistMatchHeroCard(
                 "Accessory" to recommendation?.accessory
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                layers.forEach { (category, garment) ->
-                    val isBase = selectedGarment?.id == garment?.id && garment != null
-
-                    CompactLayerChip(
-                        category = category,
-                        garment = garment,
-                        isBase = isBase,
-                        onClick = {
-                            if (garment != null) {
-                                onSelectGarment(garment)
-                            } else {
-                                onNavigateToCloset()
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useTwoByTwoLayers = maxWidth < 330.dp
+                if (useTwoByTwoLayers) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        layers.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { (category, garment) ->
+                                    val isBase = selectedGarment?.id == garment?.id && garment != null
+                                    CompactLayerChip(
+                                        category = category,
+                                        garment = garment,
+                                        isBase = isBase,
+                                        onClick = {
+                                            if (garment != null) {
+                                                onSelectGarment(garment)
+                                            } else {
+                                                onNavigateToCloset()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        layers.forEach { (category, garment) ->
+                            val isBase = selectedGarment?.id == garment?.id && garment != null
+                            CompactLayerChip(
+                                category = category,
+                                garment = garment,
+                                isBase = isBase,
+                                onClick = {
+                                    if (garment != null) {
+                                        onSelectGarment(garment)
+                                    } else {
+                                        onNavigateToCloset()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilledTonalButton(
-                    onClick = onSaveLook,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("outfit_save_look_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.BookmarkAdded,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.lookbook_save_look_btn),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Button(
-                    onClick = onWoreToday,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("outfit_wore_today_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.lookbook_wore_today_btn),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackActions = maxWidth < 300.dp
+                if (stackActions) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = onSaveLook,
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("outfit_save_look_btn")
+                        ) {
+                            Icon(Icons.Filled.BookmarkAdded, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.lookbook_save_look_btn),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = onWoreToday,
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("outfit_wore_today_btn")
+                        ) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.lookbook_wore_today_btn),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = onSaveLook,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("outfit_save_look_btn")
+                        ) {
+                            Icon(Icons.Filled.BookmarkAdded, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.lookbook_save_look_btn),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = onWoreToday,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("outfit_wore_today_btn")
+                        ) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.lookbook_wore_today_btn),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1395,57 +1486,98 @@ private fun FavoritePalettesQuickBar(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalButton(
-                        onClick = onBookmarkCurrent,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("favorite_palettes_bookmark_current_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Bookmark,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.favorite_palettes_bookmark_current),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackQuickBtns = maxWidth < 310.dp
+                    if (stackQuickBtns) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = onBookmarkCurrent,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("favorite_palettes_bookmark_current_btn")
+                            ) {
+                                Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.favorite_palettes_bookmark_current),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onBrowsePalettes,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("favorite_palettes_browse_btn")
+                            ) {
+                                Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.favorite_palettes_browse_btn),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilledTonalButton(
+                                onClick = onBookmarkCurrent,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("favorite_palettes_bookmark_current_btn")
+                            ) {
+                                Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.favorite_palettes_bookmark_current),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
-                    OutlinedButton(
-                        onClick = onBrowsePalettes,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("favorite_palettes_browse_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Palette,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.favorite_palettes_browse_btn),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            OutlinedButton(
+                                onClick = onBrowsePalettes,
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("favorite_palettes_browse_btn")
+                            ) {
+                                Icon(Icons.Filled.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.favorite_palettes_browse_btn),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

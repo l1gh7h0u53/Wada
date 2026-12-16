@@ -89,7 +89,10 @@ fun AdaptiveTwoPaneLayout(
                 }
             }
 
-            adaptive.isTwoPaneEnabled && maxWidth >= 520.dp -> {
+            adaptive.isTwoPaneEnabled && (
+                (adaptive.foldPosture == FoldPosture.BOOK && maxWidth >= 500.dp) ||
+                    maxWidth >= 600.dp
+                ) -> {
                 val (startWidth, gapWidth, endWidth) = adaptive.resolveHorizontalSplitWidths(
                     availableWidthDp = maxWidth,
                     isRtl = isRtl,

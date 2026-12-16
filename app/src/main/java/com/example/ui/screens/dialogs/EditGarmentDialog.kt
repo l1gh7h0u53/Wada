@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -85,6 +86,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.ClothingItem
 import com.example.data.WadaColor
+import com.example.ui.components.AdaptiveChipStrip
 import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.components.NonMirroredPhysicalIcon
 import com.example.ui.components.computeSliderFractionFromPointerX
@@ -94,6 +96,7 @@ import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
 import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.SupportedLanguage
 import com.example.util.SystemAccessibilityBridge
 import com.example.util.TraditionalWadaColor
@@ -109,6 +112,7 @@ import kotlin.math.roundToInt
  * EditGarmentDialog lets the user edit an item's exact color (via photo tap-to-sample
  * eyedropper, HSV gradient sliders, or exact Hex input) and rotate its picture in 90° steps.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditGarmentDialog(
     item: ClothingItem,
@@ -284,6 +288,7 @@ fun EditGarmentDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val adaptive = LocalAdaptiveLayoutSpec.current
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = dialogSurfaceColor,
@@ -291,8 +296,8 @@ fun EditGarmentDialog(
             border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, dialogBorderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-                .widthIn(max = 520.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .widthIn(max = if (adaptive.isTabletOrFoldableMode) 520.dp else 380.dp)
                 .testTag("edit_garment_dialog")
         ) {
             Column(
@@ -833,118 +838,146 @@ fun EditGarmentDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackThermal = maxWidth < 310.dp
                     val isLightSelected = thermalType.equals("LIGHT", ignoreCase = true)
                     val isWarmSelected = thermalType.equals("WARM", ignoreCase = true)
 
-                    FilledTonalButton(
-                        onClick = { thermalType = if (isLightSelected) "" else "LIGHT" },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (isLightSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
-                            },
-                            contentColor = if (isLightSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        ),
-                        border = BorderStroke(
-                            width = if (isLightSelected) 1.5.dp else 1.dp,
-                            color = if (isLightSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 54.dp)
-                            .semantics { selected = isLightSelected }
-                            .testTag("edit_garment_thermal_light_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WbSunny,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text(
-                                text = stringResource(R.string.thermal_light),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isLightSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                            Text(
-                                text = stringResource(R.string.edit_garment_thermal_light_desc),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isLightSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    @Composable
+                    fun LightThermalBtn(btnModifier: Modifier) {
+                        FilledTonalButton(
+                            onClick = { thermalType = if (isLightSelected) "" else "LIGHT" },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (isLightSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                contentColor = if (isLightSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
+                            ),
+                            border = BorderStroke(
+                                width = if (isLightSelected) 1.5.dp else 1.dp,
+                                color = if (isLightSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                }
+                            ),
+                            modifier = btnModifier
+                                .heightIn(min = 54.dp)
+                                .semantics { selected = isLightSelected }
+                                .testTag("edit_garment_thermal_light_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.WbSunny,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column(horizontalAlignment = Alignment.Start) {
+                                Text(
+                                    text = stringResource(R.string.thermal_light),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isLightSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.edit_garment_thermal_light_desc),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isLightSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
-                    FilledTonalButton(
-                        onClick = { thermalType = if (isWarmSelected) "" else "WARM" },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (isWarmSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
-                            },
-                            contentColor = if (isWarmSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        ),
-                        border = BorderStroke(
-                            width = if (isWarmSelected) 1.5.dp else 1.dp,
-                            color = if (isWarmSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 54.dp)
-                            .semantics { selected = isWarmSelected }
-                            .testTag("edit_garment_thermal_warm_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Whatshot,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column(horizontalAlignment = Alignment.Start) {
-                            Text(
-                                text = stringResource(R.string.thermal_warm),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isWarmSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                            Text(
-                                text = stringResource(R.string.edit_garment_thermal_warm_desc),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isWarmSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    @Composable
+                    fun WarmThermalBtn(btnModifier: Modifier) {
+                        FilledTonalButton(
+                            onClick = { thermalType = if (isWarmSelected) "" else "WARM" },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (isWarmSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                contentColor = if (isWarmSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
+                            ),
+                            border = BorderStroke(
+                                width = if (isWarmSelected) 1.5.dp else 1.dp,
+                                color = if (isWarmSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                }
+                            ),
+                            modifier = btnModifier
+                                .heightIn(min = 54.dp)
+                                .semantics { selected = isWarmSelected }
+                                .testTag("edit_garment_thermal_warm_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Whatshot,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
                             )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column(horizontalAlignment = Alignment.Start) {
+                                Text(
+                                    text = stringResource(R.string.thermal_warm),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isWarmSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.edit_garment_thermal_warm_desc),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isWarmSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (stackThermal) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LightThermalBtn(Modifier.fillMaxWidth())
+                            WarmThermalBtn(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            LightThermalBtn(Modifier.weight(1f))
+                            WarmThermalBtn(Modifier.weight(1f))
                         }
                     }
                 }
@@ -1001,8 +1034,11 @@ fun EditGarmentDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(com.example.data.WardrobeSeason.selectableSeasons) { season ->
+                AdaptiveChipStrip(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 2.dp
+                ) {
+                    com.example.data.WardrobeSeason.selectableSeasons.forEach { season ->
                         val isSeasonSelected = season in selectedSeasons
                         FilterChip(
                             selected = isSeasonSelected,
@@ -1013,7 +1049,7 @@ fun EditGarmentDialog(
                                     selectedSeasons + season
                                 }
                             },
-                            label = { Text(localizedSeasonName(season)) },
+                            label = { Text(localizedSeasonName(season), maxLines = 1) },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("edit_garment_season_${season.code.lowercase()}")
@@ -1032,9 +1068,15 @@ fun EditGarmentDialog(
                     TextButton(
                         onClick = { if (!isSaving) onDismiss() },
                         shape = CircleShape,
-                        modifier = Modifier.testTag("edit_garment_cancel_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("edit_garment_cancel_btn")
                     ) {
-                        Text(stringResource(R.string.action_cancel))
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     Spacer(modifier = Modifier.width(10.dp))
@@ -1053,7 +1095,9 @@ fun EditGarmentDialog(
                         },
                         enabled = !isSaving && !isHexError,
                         shape = CircleShape,
-                        modifier = Modifier.testTag("edit_garment_save_btn")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("edit_garment_save_btn")
                     ) {
                         if (isSaving) {
                             CircularProgressIndicator(
@@ -1062,7 +1106,11 @@ fun EditGarmentDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.edit_garment_saving))
+                            Text(
+                                text = stringResource(R.string.edit_garment_saving),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.Check,
@@ -1070,7 +1118,11 @@ fun EditGarmentDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.edit_garment_save_btn))
+                            Text(
+                                text = stringResource(R.string.edit_garment_save_btn),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }

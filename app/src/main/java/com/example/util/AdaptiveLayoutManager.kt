@@ -203,7 +203,10 @@ object AdaptiveLayoutCalculator {
             activeHinge.isHalfOpened
 
         val isTabletOrFoldableMode = meetsSmallestWidthTablet || isBookDualPane
-        val isTwoPaneEnabled = isTabletOrFoldableMode
+        // Keep vertical (portrait) tablets on a full-width single column beside the Navigation Rail;
+        // only split horizontally in landscape or when a physical vertical BOOK hinge separates panes.
+        val isLandscapeWindow = safeWidth >= safeHeight
+        val isTwoPaneEnabled = isBookDualPane || (isTabletOrFoldableMode && isLandscapeWindow)
 
         val tier = when {
             !isTabletOrFoldableMode -> AdaptiveWidthTier.COMPACT
@@ -251,6 +254,7 @@ object AdaptiveLayoutCalculator {
         val closetGridColumns = when {
             !isTabletOrFoldableMode -> 2
             safeWidth.value >= 1080f -> 3
+            !isTwoPaneEnabled && safeWidth.value >= 700f -> 3
             else -> 2
         }
 

@@ -246,6 +246,8 @@ fun RecreatablePalettesScreen(
                         )
                     ),
                     modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(horizontal = 8.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite }
                         .testTag("recreatable_palette_counter")
                 ) {
@@ -264,6 +266,8 @@ fun RecreatablePalettesScreen(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.1.sp,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -483,7 +487,7 @@ fun RecreatablePalettesScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(horizontal = 12.dp)
-                                        .height(48.dp)
+                                        .heightIn(min = 48.dp)
                                         .testTag("recreatable_select_palette_btn")
                                 ) {
                                     Icon(
@@ -495,7 +499,9 @@ fun RecreatablePalettesScreen(
                                     Text(
                                         text = stringResource(R.string.recreatable_view_pieces_btn),
                                         style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             } else {
@@ -767,36 +773,94 @@ private fun RecreatableMatchBreakdownContent(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            FilledTonalButton(
-                onClick = onCloseToNormalApp,
-                shape = CircleShape,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag("recreatable_sheet_close_btn")
-            ) {
-                Text(stringResource(R.string.action_close), fontWeight = FontWeight.SemiBold)
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackFooter = maxWidth < 300.dp
+            if (stackFooter) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onApplyToMatch,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("recreatable_sheet_apply_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.recreatable_apply_to_match_btn),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-            Button(
-                onClick = onApplyToMatch,
-                shape = CircleShape,
-                modifier = Modifier
-                    .weight(1.35f)
-                    .heightIn(min = 48.dp)
-                    .testTag("recreatable_sheet_apply_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.recreatable_apply_to_match_btn), fontWeight = FontWeight.Bold)
+                    FilledTonalButton(
+                        onClick = onCloseToNormalApp,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("recreatable_sheet_close_btn")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_close),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = onCloseToNormalApp,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("recreatable_sheet_close_btn")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_close),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = onApplyToMatch,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .heightIn(min = 48.dp)
+                            .testTag("recreatable_sheet_apply_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.recreatable_apply_to_match_btn),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
@@ -1174,13 +1238,16 @@ private fun MatchedCategoryPieceRow(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.weight(1f, fill = false)
                     ) {
                         Text(
                             text = localizedCategory.uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -1188,7 +1255,8 @@ private fun MatchedCategoryPieceRow(
                         text = AppLocaleManager.ltrIsolate(item.hexColor.uppercase()),
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
                 Spacer(modifier = Modifier.height(3.dp))

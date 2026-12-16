@@ -12,11 +12,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room.Room
@@ -651,7 +653,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("all_palettes_search_input").performTextInput("349")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("all_palettes_limit_349_card").assertExists()
-        composeTestRule.onNodeWithTag("all_palettes_jump_348_btn").performClick()
+        composeTestRule.onNodeWithTag("all_palettes_jump_348_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("hidden_palette_card_348").assertExists()
 
@@ -661,7 +663,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("all_palettes_search_input").performTextInput("zzzznonexistent")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("all_palettes_empty_search").assertExists()
-        composeTestRule.onNodeWithTag("all_palettes_clear_search_empty_btn").performClick()
+        composeTestRule.onNodeWithTag("all_palettes_clear_search_empty_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("hidden_palette_card_1").assertExists()
 
@@ -1213,8 +1215,12 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         // Bookmark palettes #1 and #3 from the discovery list
+        composeTestRule.onNodeWithTag("all_palettes_list")
+            .performScrollToNode(hasTestTag("hidden_palette_card_1"))
         composeTestRule.onNodeWithTag("palette_favorite_btn_1").performScrollTo().performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) { 1 in viewModel.favoritePaletteIds.value }
+        composeTestRule.onNodeWithTag("all_palettes_list")
+            .performScrollToNode(hasTestTag("hidden_palette_card_3"))
         composeTestRule.onNodeWithTag("palette_favorite_btn_3").performScrollTo().performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) { 3 in viewModel.favoritePaletteIds.value }
         composeTestRule.waitForIdle()

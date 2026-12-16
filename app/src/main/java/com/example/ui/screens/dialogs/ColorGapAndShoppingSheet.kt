@@ -125,8 +125,9 @@ fun ColorGapAndShoppingDialog(
                 MaterialTheme.colorScheme.outlineVariant
             ),
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = 900.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .widthIn(max = if (adaptive.isTabletOrFoldableMode) 900.dp else 420.dp)
                 .heightIn(max = 700.dp)
                 .testTag("color_gap_shopping_dialog")
         ) {
@@ -176,7 +177,11 @@ fun ColorGapAndShoppingDialog(
                             shape = SegmentedButtonDefaults.itemShape(0, 2),
                             modifier = Modifier.testTag("gap_tab_button")
                         ) {
-                            Text(stringResource(R.string.gap_tab_gaps))
+                            Text(
+                                text = stringResource(R.string.gap_tab_gaps),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         SegmentedButton(
                             selected = activeTab == 1,
@@ -184,7 +189,11 @@ fun ColorGapAndShoppingDialog(
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
                             modifier = Modifier.testTag("shopping_tab_button")
                         ) {
-                            Text(stringResource(R.string.gap_tab_shopping))
+                            Text(
+                                text = stringResource(R.string.gap_tab_shopping),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -375,49 +384,100 @@ fun ColorGapAndShoppingDialog(
                             )
                         }
                         item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        onBeforeExternalLaunch()
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    },
-                                    shape = CircleShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("shopping_pick_photo_btn")
-                                ) {
-                                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.shopping_pick_photo), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        val granted = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.CAMERA
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        onBeforeExternalLaunch()
-                                        if (granted) {
-                                            cameraThumbLauncher.launch(null)
-                                        } else {
-                                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val stackMediaButtons = maxWidth < 280.dp
+                                if (stackMediaButtons) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                onBeforeExternalLaunch()
+                                                photoPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            },
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("shopping_pick_photo_btn")
+                                        ) {
+                                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(stringResource(R.string.shopping_pick_photo), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
-                                    },
-                                    shape = CircleShape,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("shopping_camera_btn")
-                                ) {
-                                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.shopping_camera_check), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        OutlinedButton(
+                                            onClick = {
+                                                val granted = ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    Manifest.permission.CAMERA
+                                                ) == PackageManager.PERMISSION_GRANTED
+                                                onBeforeExternalLaunch()
+                                                if (granted) {
+                                                    cameraThumbLauncher.launch(null)
+                                                } else {
+                                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                                }
+                                            },
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .testTag("shopping_camera_btn")
+                                        ) {
+                                            Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(stringResource(R.string.shopping_camera_check), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                onBeforeExternalLaunch()
+                                                photoPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            },
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("shopping_pick_photo_btn")
+                                        ) {
+                                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(stringResource(R.string.shopping_pick_photo), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val granted = ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    Manifest.permission.CAMERA
+                                                ) == PackageManager.PERMISSION_GRANTED
+                                                onBeforeExternalLaunch()
+                                                if (granted) {
+                                                    cameraThumbLauncher.launch(null)
+                                                } else {
+                                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                                }
+                                            },
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("shopping_camera_btn")
+                                        ) {
+                                            Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(stringResource(R.string.shopping_camera_check), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
                                 }
                             }
                         }

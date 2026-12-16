@@ -9,9 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -49,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
@@ -57,6 +56,7 @@ import androidx.compose.foundation.verticalScroll
 import com.example.R
 import com.example.data.ClothingItem
 import com.example.data.WardrobeSeason
+import com.example.ui.components.AdaptiveChipStrip
 import com.example.ui.components.AdaptiveTwoPaneLayout
 import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.components.GarmentCard
@@ -102,6 +102,7 @@ import kotlinx.coroutines.delay
  * @param viewModel The shared wardrobe state coordinator
  * @param onNavigateToDigitizer Callback to launch the camera color digitizer studio
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WardrobeClosetScreen(
     viewModel: WardrobeViewModel,
@@ -197,49 +198,48 @@ fun WardrobeClosetScreen(
 
     val adaptive = LocalAdaptiveLayoutSpec.current
 
-    val filtersPaneContent: @Composable () -> Unit = {
+    val closetHubAndTagsBlock: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
             Spacer(modifier = Modifier.height(10.dp))
 
-        if (isOffline) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .padding(bottom = 8.dp)
-                    .testTag("closet_offline_cache_badge")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            if (isOffline) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .testTag("closet_offline_cache_badge")
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.CloudOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.closet_offline_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.closet_offline_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
                 }
             }
-        }
 
-        // 0. Closet Planning Hub (100% offline tools: Color Gaps, Shop Check, Trip Pack, Custom Palette)
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp)
-                .testTag("closet_planning_hub_row")
-        ) {
-            item {
+            // 0. Closet Planning Hub (single-line scroll on mobile, wrapping FlowRow on tablet)
+            AdaptiveChipStrip(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 2.dp,
+                modifier = Modifier
+                    .padding(bottom = 2.dp)
+                    .testTag("closet_planning_hub_row")
+            ) {
                 AssistChip(
                     onClick = { gapShoppingInitialTab = 0 },
                     label = { Text(stringResource(R.string.closet_hub_gaps_pill)) },
@@ -255,8 +255,6 @@ fun WardrobeClosetScreen(
                         .minimumInteractiveComponentSize()
                         .testTag("closet_hub_gaps_btn")
                 )
-            }
-            item {
                 AssistChip(
                     onClick = { gapShoppingInitialTab = 1 },
                     label = { Text(stringResource(R.string.closet_hub_shop_pill)) },
@@ -272,8 +270,6 @@ fun WardrobeClosetScreen(
                         .minimumInteractiveComponentSize()
                         .testTag("closet_hub_shop_btn")
                 )
-            }
-            item {
                 AssistChip(
                     onClick = { showPackingDialog = true },
                     label = { Text(stringResource(R.string.closet_hub_packing_pill)) },
@@ -289,8 +285,6 @@ fun WardrobeClosetScreen(
                         .minimumInteractiveComponentSize()
                         .testTag("closet_hub_packing_btn")
                 )
-            }
-            item {
                 AssistChip(
                     onClick = { showCustomPaletteDialog = true },
                     label = { Text(stringResource(R.string.closet_hub_custom_palette_pill)) },
@@ -307,48 +301,51 @@ fun WardrobeClosetScreen(
                         .testTag("closet_hub_custom_palette_btn")
                 )
             }
-        }
 
-        // 1. Horizontal Scrollable 'Style Tags' (Positioned ABOVE the closet search bar)
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("style_tags_row")
-        ) {
-            items(StyleTagHelper.POPULAR_STYLE_TAGS) { tag ->
-                val isSelected = selectedStyleTag.equals(tag.name, ignoreCase = true)
-                FilterChip(
-                    selected = isSelected,
-                    onClick = {
-                        viewModel.updateClosetStyleTagFilter(
-                            if (isSelected && tag.name != "All Styles") "All Styles" else tag.name
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(tag.labelRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    shape = WadaShapes.FilterPill,
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
+            // 1. 'Style Tags' (Positioned ABOVE the closet search bar)
+            AdaptiveChipStrip(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 2.dp,
+                modifier = Modifier.testTag("style_tags_row")
+            ) {
+                StyleTagHelper.POPULAR_STYLE_TAGS.forEach { tag ->
+                    val isSelected = selectedStyleTag.equals(tag.name, ignoreCase = true)
+                    FilterChip(
                         selected = isSelected,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        selectedBorderColor = MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier.testTag("style_tag_${tag.name}")
-                )
+                        onClick = {
+                            viewModel.updateClosetStyleTagFilter(
+                                if (isSelected && tag.name != "All Styles") "All Styles" else tag.name
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(tag.labelRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        shape = WadaShapes.FilterPill,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            selectedBorderColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("style_tag_${tag.name}")
+                    )
+                }
             }
         }
+    }
 
-        Spacer(modifier = Modifier.height(10.dp))
+    val searchAndLoreBlock: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
 
         // 2. Material 3 Expressive Wada Color Search Bar with Color Lore Trigger
         WadaColorSearchBar(
@@ -381,112 +378,113 @@ fun WardrobeClosetScreen(
                     .testTag("wada_color_lore_card")
             )
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // 4. Traditional Wada Color Suggestion Pills (Quick One-Tap Swatch Filters)
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("wada_color_quick_filters_row")
-        ) {
-            items(WadaColorRegistry.POPULAR_FILTER_PILLS) { pill ->
-                val isSelected = if (pill.query == null) {
-                    colorSearchQuery.isBlank()
-                } else {
-                    colorSearchQuery.equals(pill.query, ignoreCase = true)
-                }
-
-                FilterChip(
-                    selected = isSelected,
-                    onClick = {
-                        if (isSelected && pill.query != null) {
-                            viewModel.updateClosetColorQuery("") // toggle off if tapped again
-                            showColorLore = false
-                        } else {
-                            viewModel.updateClosetColorQuery(pill.query ?: "")
-                            if (pill.query != null) showColorLore = true
-                        }
-                    },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (pill.swatchHex != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(ColorUtils.parseSafeColor(pill.swatchHex))
-                                        .border(BorderStroke(0.5.dp, Color.White.copy(alpha = 0.6f)), CircleShape)
-                                ) {
-                                    DaltonizerSwatchPatternOverlay(hexColor = pill.swatchHex)
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.Palette,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                            }
-                            Text(
-                                text = if (pill.query == null) {
-                                    stringResource(R.string.closet_all_colors_pill)
-                                } else {
-                                    pill.label
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    },
-                    shape = WadaShapes.FilterPill,
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = isSelected,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        selectedBorderColor = MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier.testTag("wada_filter_chip_${pill.label}")
-                )
-            }
         }
+    }
 
-        Spacer(modifier = Modifier.height(10.dp))
+    val paletteAndTaxonomyFiltersBlock: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 4. Traditional Wada Color Suggestion Pills (Quick One-Tap Swatch Filters)
+            AdaptiveChipStrip(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 2.dp,
+                modifier = Modifier.testTag("wada_color_quick_filters_row")
+            ) {
+                WadaColorRegistry.POPULAR_FILTER_PILLS.forEach { pill ->
+                    val isSelected = if (pill.query == null) {
+                        colorSearchQuery.isBlank()
+                    } else {
+                        colorSearchQuery.equals(pill.query, ignoreCase = true)
+                    }
 
-        // 5. Primary Color Group Auto-Tag Filter Chips Row
-        ColorGroupFilterRow(
-            selectedGroup = selectedColorGroup,
-            groupCounts = colorGroupCounts,
-            selectedLanguage = selectedLanguage,
-            onGroupSelected = { viewModel.updateClosetColorGroupFilter(it) }
-        )
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            if (isSelected && pill.query != null) {
+                                viewModel.updateClosetColorQuery("") // toggle off if tapped again
+                                showColorLore = false
+                            } else {
+                                viewModel.updateClosetColorQuery(pill.query ?: "")
+                                if (pill.query != null) showColorLore = true
+                            }
+                        },
+                        label = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (pill.swatchHex != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(ColorUtils.parseSafeColor(pill.swatchHex))
+                                            .border(BorderStroke(0.5.dp, Color.White.copy(alpha = 0.6f)), CircleShape)
+                                    ) {
+                                        DaltonizerSwatchPatternOverlay(hexColor = pill.swatchHex)
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Palette,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                Text(
+                                    text = if (pill.query == null) {
+                                        stringResource(R.string.closet_all_colors_pill)
+                                    } else {
+                                        pill.label
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        },
+                        shape = WadaShapes.FilterPill,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            selectedBorderColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("wada_filter_chip_${pill.label}")
+                    )
+                }
+            }
 
-        Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
-        // 6. Category Filter Chips Row (Hero navigation: All, Favorites, Tops, Bottoms...)
-        val filterOptions = listOf("All", "Favorites") + categories
-        LazyGridFilterChips(
-            options = filterOptions,
-            selected = selectedFilter,
-            onSelectedChange = { viewModel.updateClosetCategoryFilter(it) }
-        )
+            // 5. Primary Color Group Auto-Tag Filter Chips Row
+            ColorGroupFilterRow(
+                selectedGroup = selectedColorGroup,
+                groupCounts = colorGroupCounts,
+                selectedLanguage = selectedLanguage,
+                onGroupSelected = { viewModel.updateClosetColorGroupFilter(it) }
+            )
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
-        // 6b. Clean-only toggle & Season Filter Chips
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("closet_season_laundry_row")
-        ) {
-            item {
+            // 6. Category Filter Chips Row (Hero navigation: All, Favorites, Tops, Bottoms...)
+            val filterOptions = listOf("All", "Favorites") + categories
+            LazyGridFilterChips(
+                options = filterOptions,
+                selected = selectedFilter,
+                onSelectedChange = { viewModel.updateClosetCategoryFilter(it) }
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // 6b. Clean-only toggle & Season Filter Chips
+            AdaptiveChipStrip(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 2.dp,
+                modifier = Modifier.testTag("closet_season_laundry_row")
+            ) {
                 FilterChip(
                     selected = closetFilter.hideLaundry,
                     onClick = { viewModel.setHideLaundryFilter(!closetFilter.hideLaundry) },
@@ -505,244 +503,272 @@ fun WardrobeClosetScreen(
                         )
                     },
                     shape = WadaShapes.FilterPill,
-                    modifier = Modifier.testTag("closet_clean_only_chip")
-                )
-            }
-            items(WardrobeSeason.entries) { season ->
-                val isSelected = activeSeasonFilter == season
-                val labelRes = when (season) {
-                    WardrobeSeason.ALL -> R.string.season_all
-                    WardrobeSeason.SPRING -> R.string.season_spring
-                    WardrobeSeason.SUMMER -> R.string.season_summer
-                    WardrobeSeason.AUTUMN -> R.string.season_autumn
-                    WardrobeSeason.WINTER -> R.string.season_winter
-                }
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { viewModel.setSeasonFilter(season) },
-                    label = {
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    },
-                    shape = WadaShapes.FilterPill,
-                    modifier = Modifier.testTag("closet_season_chip_${season.code.lowercase()}")
-                )
-            }
-        }
-
-        // 7. Active Filter Indicators feedback bar
-        if (
-            colorSearchQuery.isNotBlank() ||
-            selectedStyleTag != "All Styles" ||
-            selectedColorGroup != "All" ||
-            activeSeasonFilter != WardrobeSeason.ALL ||
-            closetFilter.hideLaundry
-        ) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                shape = WadaShapes.FilterPill,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        val localizedGroupLabel = if (selectedColorGroup != "All") {
-                            WadaColorLocalizer.translateFamily(selectedColorGroup, selectedLanguage, context)
-                        } else {
-                            selectedColorGroup
-                        }
-                        val localizedStyleLabel = StyleTagHelper.POPULAR_STYLE_TAGS
-                            .firstOrNull { it.name.equals(selectedStyleTag, ignoreCase = true) }
-                            ?.let { stringResource(it.labelRes) }
-                            ?: selectedStyleTag
-
-                        val activeFilterLabel = AppLocaleManager.formatBidiSeparated(
-                            parts = buildList {
-                                if (selectedColorGroup != "All") {
-                                    add(stringResource(R.string.closet_filter_group, localizedGroupLabel))
-                                }
-                                if (colorSearchQuery.isNotBlank()) {
-                                    add(stringResource(R.string.closet_filter_tone, colorSearchQuery))
-                                }
-                                if (selectedStyleTag != "All Styles") {
-                                    add(stringResource(R.string.closet_filter_style, localizedStyleLabel))
-                                }
-                                if (activeSeasonFilter != WardrobeSeason.ALL) {
-                                    val sRes = when (activeSeasonFilter) {
-                                        WardrobeSeason.SPRING -> R.string.season_spring
-                                        WardrobeSeason.SUMMER -> R.string.season_summer
-                                        WardrobeSeason.AUTUMN -> R.string.season_autumn
-                                        WardrobeSeason.WINTER -> R.string.season_winter
-                                        WardrobeSeason.ALL -> R.string.season_all
-                                    }
-                                    add(stringResource(sRes))
-                                }
-                                if (closetFilter.hideLaundry) {
-                                    add(stringResource(R.string.laundry_hide_toggle))
-                                }
-                            },
-                            language = selectedLanguage
-                        )
-
-                        Text(
-                            text = activeFilterLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.closet_found_count,
-                                AppLocaleManager.formatInteger(filteredList.size, selectedLanguage)
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.semantics {
-                                liveRegion = LiveRegionMode.Polite
-                            }
-                        )
+                        .minimumInteractiveComponentSize()
+                        .testTag("closet_clean_only_chip")
+                )
+                WardrobeSeason.entries.forEach { season ->
+                    val isSelected = activeSeasonFilter == season
+                    val labelRes = when (season) {
+                        WardrobeSeason.ALL -> R.string.season_all
+                        WardrobeSeason.SPRING -> R.string.season_spring
+                        WardrobeSeason.SUMMER -> R.string.season_summer
+                        WardrobeSeason.AUTUMN -> R.string.season_autumn
+                        WardrobeSeason.WINTER -> R.string.season_winter
                     }
-
-                    Text(
-                        text = stringResource(R.string.closet_reset_all),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { viewModel.setSeasonFilter(season) },
+                        label = {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        shape = WadaShapes.FilterPill,
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(WadaShapes.FilterPill)
-                            .clickable(role = Role.Button) {
-                                viewModel.resetClosetFilters()
-                                showColorLore = false
-                            }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                            .testTag("clear_filter_badge_btn")
+                            .testTag("closet_season_chip_${season.code.lowercase()}")
                     )
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
-        }
-    }
-
-    val gridOrEmptyPaneContent: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Grid of Clothing Items or Minimalist Gallery Empty State
-            if (filteredList.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = adaptive.bottomChromeClearanceDp, top = 8.dp),
-                    contentAlignment = Alignment.TopCenter
+            // 7. Active Filter Indicators feedback bar (wraps gracefully on narrow widths)
+            if (
+                colorSearchQuery.isNotBlank() ||
+                selectedStyleTag != "All Styles" ||
+                selectedColorGroup != "All" ||
+                activeSeasonFilter != WardrobeSeason.ALL ||
+                closetFilter.hideLaundry
+            ) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = WadaShapes.FilterPill,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (allClothing.isEmpty()) {
-                        MinimalistGalleryEmptyState(
-                            title = stringResource(R.string.closet_empty_title),
-                            subtitle = stringResource(R.string.closet_empty_subtitle),
-                            primaryButtonText = stringResource(R.string.outfit_empty_cta),
-                            onPrimaryClick = onNavigateToDigitizer,
-                            secondaryButtonText = null,
-                            onSecondaryClick = null
-                        )
-                    } else if (selectedColorGroup != "All") {
-                        val localizedGroup = WadaColorLocalizer.translateFamily(
-                            selectedColorGroup,
-                            selectedLanguage,
-                            context
-                        )
-                        MinimalistGalleryEmptyState(
-                            title = stringResource(R.string.closet_no_group_title, localizedGroup),
-                            subtitle = stringResource(R.string.closet_no_group_subtitle, localizedGroup),
-                            primaryButtonText = stringResource(R.string.closet_show_all_groups),
-                            onPrimaryClick = { viewModel.updateClosetColorGroupFilter("All") },
-                            secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
-                            onSecondaryClick = onNavigateToDigitizer
-                        )
-                    } else if (colorSearchQuery.isNotBlank()) {
-                        MinimalistGalleryEmptyState(
-                            title = stringResource(R.string.closet_no_query_title, colorSearchQuery),
-                            subtitle = stringResource(R.string.closet_no_query_subtitle, colorSearchQuery),
-                            primaryButtonText = stringResource(R.string.closet_clear_color_filter),
-                            onPrimaryClick = {
-                                viewModel.updateClosetColorQuery("")
-                                showColorLore = false
-                            },
-                            secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
-                            onSecondaryClick = onNavigateToDigitizer
-                        )
-                    } else if (selectedStyleTag != "All Styles") {
-                        val localizedStyle = StyleTagHelper.POPULAR_STYLE_TAGS
-                            .firstOrNull { it.name.equals(selectedStyleTag, ignoreCase = true) }
-                            ?.let { stringResource(it.labelRes) }
-                            ?: selectedStyleTag
-                        MinimalistGalleryEmptyState(
-                            title = stringResource(R.string.closet_no_style_title, localizedStyle),
-                            subtitle = stringResource(R.string.closet_no_style_subtitle, localizedStyle),
-                            primaryButtonText = stringResource(R.string.closet_show_all_styles),
-                            onPrimaryClick = { viewModel.updateClosetStyleTagFilter("All Styles") },
-                            secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
-                            onSecondaryClick = onNavigateToDigitizer
-                        )
+                    val localizedGroupLabel = if (selectedColorGroup != "All") {
+                        WadaColorLocalizer.translateFamily(selectedColorGroup, selectedLanguage, context)
                     } else {
-                        val localizedCat = WadaColorLocalizer.localizedCategory(context, selectedFilter)
-                        MinimalistGalleryEmptyState(
-                            title = if (selectedFilter == "Favorites") {
-                                stringResource(R.string.closet_no_favorites_title)
-                            } else {
-                                stringResource(R.string.closet_no_cat_title, localizedCat)
-                            },
-                            subtitle = if (selectedFilter == "Favorites") {
-                                stringResource(R.string.closet_no_favorites_subtitle)
-                            } else {
-                                stringResource(R.string.closet_no_cat_subtitle, localizedCat)
-                            },
-                            primaryButtonText = stringResource(R.string.closet_digitize_new_piece),
-                            onPrimaryClick = onNavigateToDigitizer,
-                            secondaryButtonText = stringResource(R.string.closet_show_all_garments),
-                            onSecondaryClick = { viewModel.updateClosetCategoryFilter("All") }
+                        selectedColorGroup
+                    }
+                    val localizedStyleLabel = StyleTagHelper.POPULAR_STYLE_TAGS
+                        .firstOrNull { it.name.equals(selectedStyleTag, ignoreCase = true) }
+                        ?.let { stringResource(it.labelRes) }
+                        ?: selectedStyleTag
+
+                    val activeFilterLabel = AppLocaleManager.formatBidiSeparated(
+                        parts = buildList {
+                            if (selectedColorGroup != "All") {
+                                add(stringResource(R.string.closet_filter_group, localizedGroupLabel))
+                            }
+                            if (colorSearchQuery.isNotBlank()) {
+                                add(stringResource(R.string.closet_filter_tone, colorSearchQuery))
+                            }
+                            if (selectedStyleTag != "All Styles") {
+                                add(stringResource(R.string.closet_filter_style, localizedStyleLabel))
+                            }
+                            if (activeSeasonFilter != WardrobeSeason.ALL) {
+                                val sRes = when (activeSeasonFilter) {
+                                    WardrobeSeason.SPRING -> R.string.season_spring
+                                    WardrobeSeason.SUMMER -> R.string.season_summer
+                                    WardrobeSeason.AUTUMN -> R.string.season_autumn
+                                    WardrobeSeason.WINTER -> R.string.season_winter
+                                    WardrobeSeason.ALL -> R.string.season_all
+                                }
+                                add(stringResource(sRes))
+                            }
+                            if (closetFilter.hideLaundry) {
+                                add(stringResource(R.string.laundry_hide_toggle))
+                            }
+                        },
+                        language = selectedLanguage
+                    )
+
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = activeFilterLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.closet_found_count,
+                                    AppLocaleManager.formatInteger(filteredList.size, selectedLanguage)
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                }
+                            )
+                        }
+
+                        Text(
+                            text = stringResource(R.string.closet_reset_all),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(WadaShapes.FilterPill)
+                                .clickable(role = Role.Button) {
+                                    viewModel.resetClosetFilters()
+                                    showColorLore = false
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("clear_filter_badge_btn")
                         )
                     }
                 }
-            } else {
-                Text(
-                    text = stringResource(R.string.closet_long_press_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .padding(top = 6.dp, bottom = 6.dp)
-                        .testTag("closet_long_press_hint")
-                )
+            }
+        }
+    }
 
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Fixed(adaptive.closetGridColumns),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = adaptive.bottomChromeClearanceDp + 16.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
+    val emptyStateBlock: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            if (allClothing.isEmpty()) {
+                MinimalistGalleryEmptyState(
+                    title = stringResource(R.string.closet_empty_title),
+                    subtitle = stringResource(R.string.closet_empty_subtitle),
+                    primaryButtonText = stringResource(R.string.outfit_empty_cta),
+                    onPrimaryClick = onNavigateToDigitizer,
+                    secondaryButtonText = null,
+                    onSecondaryClick = null
+                )
+            } else if (selectedColorGroup != "All") {
+                val localizedGroup = WadaColorLocalizer.translateFamily(
+                    selectedColorGroup,
+                    selectedLanguage,
+                    context
+                )
+                MinimalistGalleryEmptyState(
+                    title = stringResource(R.string.closet_no_group_title, localizedGroup),
+                    subtitle = stringResource(R.string.closet_no_group_subtitle, localizedGroup),
+                    primaryButtonText = stringResource(R.string.closet_show_all_groups),
+                    onPrimaryClick = { viewModel.updateClosetColorGroupFilter("All") },
+                    secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
+                    onSecondaryClick = onNavigateToDigitizer
+                )
+            } else if (colorSearchQuery.isNotBlank()) {
+                MinimalistGalleryEmptyState(
+                    title = stringResource(R.string.closet_no_query_title, colorSearchQuery),
+                    subtitle = stringResource(R.string.closet_no_query_subtitle, colorSearchQuery),
+                    primaryButtonText = stringResource(R.string.closet_clear_color_filter),
+                    onPrimaryClick = {
+                        viewModel.updateClosetColorQuery("")
+                        showColorLore = false
+                    },
+                    secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
+                    onSecondaryClick = onNavigateToDigitizer
+                )
+            } else if (selectedStyleTag != "All Styles") {
+                val localizedStyle = StyleTagHelper.POPULAR_STYLE_TAGS
+                    .firstOrNull { it.name.equals(selectedStyleTag, ignoreCase = true) }
+                    ?.let { stringResource(it.labelRes) }
+                    ?: selectedStyleTag
+                MinimalistGalleryEmptyState(
+                    title = stringResource(R.string.closet_no_style_title, localizedStyle),
+                    subtitle = stringResource(R.string.closet_no_style_subtitle, localizedStyle),
+                    primaryButtonText = stringResource(R.string.closet_show_all_styles),
+                    onPrimaryClick = { viewModel.updateClosetStyleTagFilter("All Styles") },
+                    secondaryButtonText = stringResource(R.string.closet_digitize_new_piece),
+                    onSecondaryClick = onNavigateToDigitizer
+                )
+            } else {
+                val localizedCat = WadaColorLocalizer.localizedCategory(context, selectedFilter)
+                MinimalistGalleryEmptyState(
+                    title = if (selectedFilter == "Favorites") {
+                        stringResource(R.string.closet_no_favorites_title)
+                    } else {
+                        stringResource(R.string.closet_no_cat_title, localizedCat)
+                    },
+                    subtitle = if (selectedFilter == "Favorites") {
+                        stringResource(R.string.closet_no_favorites_subtitle)
+                    } else {
+                        stringResource(R.string.closet_no_cat_subtitle, localizedCat)
+                    },
+                    primaryButtonText = stringResource(R.string.closet_digitize_new_piece),
+                    onPrimaryClick = onNavigateToDigitizer,
+                    secondaryButtonText = stringResource(R.string.closet_show_all_garments),
+                    onSecondaryClick = { viewModel.updateClosetCategoryFilter("All") }
+                )
+            }
+        }
+    }
+
+    // Container-less adaptive layout: unified scrollable flow on phone/vertical tablet,
+    // filter sidebar + multi-col grid on landscape tablet/Book hinge
+    AdaptiveTwoPaneLayout(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = adaptive.horizontalPaddingDp)
+            .testTag("wardrobe_closet_screen"),
+        startPaneWeight = 0.39f,
+        singlePaneContent = {
+            // Single unified LazyVerticalGrid keeps all filter rows + garments scrolling together smoothly
+            // so tall/wrapped filter menus never clip the grid in portrait tablet or multi-window modes.
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(adaptive.closetGridColumns),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = adaptive.bottomChromeClearanceDp + 16.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                item(key = "closet_header_hub", span = { GridItemSpan(maxLineSpan) }) {
+                    closetHubAndTagsBlock()
+                }
+                item(key = "closet_header_search", span = { GridItemSpan(maxLineSpan) }) {
+                    searchAndLoreBlock()
+                }
+                item(key = "closet_header_taxonomy", span = { GridItemSpan(maxLineSpan) }) {
+                    paletteAndTaxonomyFiltersBlock()
+                }
+
+                if (filteredList.isEmpty()) {
+                    item(key = "closet_empty_state", span = { GridItemSpan(maxLineSpan) }) {
+                        emptyStateBlock()
+                    }
+                } else {
+                    item(key = "closet_long_press_hint", span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = stringResource(R.string.closet_long_press_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .padding(top = 2.dp, bottom = 2.dp)
+                                .testTag("closet_long_press_hint")
+                        )
+                    }
+
                     itemsIndexed(
                         items = filteredList,
                         key = { _, it -> it.id }
                     ) { index, item ->
-                        // Staggered Bouncy Entrance with Spring Physics (instant when OS reduced motion is active)
                         val enterAnim = remember(
                             item.id,
                             selectedFilter,
@@ -795,34 +821,107 @@ fun WardrobeClosetScreen(
                     }
                 }
             }
-        }
-    }
-
-    // Container-less adaptive layout: single column on phone, filter sidebar + multi-col grid on tablet/foldable
-    AdaptiveTwoPaneLayout(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = adaptive.horizontalPaddingDp)
-            .testTag("wardrobe_closet_screen"),
-        startPaneWeight = 0.39f,
-        singlePaneContent = {
-            Column(modifier = Modifier.fillMaxSize()) {
-                filtersPaneContent()
-                gridOrEmptyPaneContent()
-            }
         },
         startPane = {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = adaptive.bottomChromeClearanceDp)
+                    .padding(bottom = adaptive.bottomChromeClearanceDp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                filtersPaneContent()
+                closetHubAndTagsBlock()
+                searchAndLoreBlock()
+                paletteAndTaxonomyFiltersBlock()
             }
         },
         endPane = {
-            gridOrEmptyPaneContent()
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (filteredList.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = adaptive.bottomChromeClearanceDp),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        emptyStateBlock()
+                    }
+                } else {
+                    Text(
+                        text = stringResource(R.string.closet_long_press_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .padding(top = 6.dp, bottom = 6.dp)
+                            .testTag("closet_long_press_hint")
+                    )
+
+                    LazyVerticalGrid(
+                        state = gridState,
+                        columns = GridCells.Fixed(adaptive.closetGridColumns),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = adaptive.bottomChromeClearanceDp + 16.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(
+                            items = filteredList,
+                            key = { _, it -> it.id }
+                        ) { index, item ->
+                            val enterAnim = remember(
+                                item.id,
+                                selectedFilter,
+                                selectedStyleTag,
+                                colorSearchQuery,
+                                accessibility.isReducedMotionEnabled
+                            ) {
+                                Animatable(if (accessibility.isReducedMotionEnabled) 1f else 0f)
+                            }
+                            LaunchedEffect(
+                                item.id,
+                                selectedFilter,
+                                selectedStyleTag,
+                                colorSearchQuery,
+                                accessibility.isReducedMotionEnabled
+                            ) {
+                                if (accessibility.isReducedMotionEnabled) {
+                                    enterAnim.snapTo(1f)
+                                } else {
+                                    delay((index * 30L).coerceAtMost(240L))
+                                    enterAnim.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessLow
+                                        )
+                                    )
+                                }
+                            }
+
+                            GarmentCard(
+                                item = item,
+                                isSelected = selectedGarment?.id == item.id,
+                                onClick = { viewModel.selectGarment(item) },
+                                onToggleFavorite = { viewModel.toggleFavorite(it) },
+                                onToggleLaundry = { viewModel.toggleGarmentLaundry(it) },
+                                onDeleteClick = { itemPendingDelete = item },
+                                onLongClick = { itemPendingEdit = item },
+                                traditionalColor = itemWadaColors[item.id],
+                                selectedLanguage = selectedLanguage,
+                                modifier = Modifier
+                                    .animateItem()
+                                    .graphicsLayer {
+                                        alpha = enterAnim.value
+                                        scaleX = 0.88f + 0.12f * enterAnim.value
+                                        scaleY = 0.88f + 0.12f * enterAnim.value
+                                        translationY = (1f - enterAnim.value) * 44f
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
         }
     )
 
@@ -1000,7 +1099,8 @@ private fun WadaColorSearchBar(
                 text = stringResource(R.string.closet_search_placeholder),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         },
         leadingIcon = {
@@ -1209,7 +1309,7 @@ private fun ColorLoreInfoPanel(
 }
 
 /**
- * Filter chips row supporting scrollable category pills following M3 Chips guidelines.
+ * Flowing category filter chips supporting M3 Expressive Chips layout without clipping.
  */
 @Composable
 private fun LazyGridFilterChips(
@@ -1218,11 +1318,11 @@ private fun LazyGridFilterChips(
     onSelectedChange: (String) -> Unit
 ) {
     val context = LocalContext.current
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth()
+    AdaptiveChipStrip(
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 2.dp
     ) {
-        items(options) { option ->
+        options.forEach { option ->
             val isSelected = selected == option
             FilterChip(
                 selected = isSelected,
@@ -1255,14 +1355,16 @@ private fun LazyGridFilterChips(
                     borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     selectedBorderColor = MaterialTheme.colorScheme.primary
                 ),
-                modifier = Modifier.testTag("filter_chip_$option")
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("filter_chip_$option")
             )
         }
     }
 }
 
 /**
- * Scrollable primary color group filter row powered by imagery-based auto-tagging.
+ * Flowing primary color group filter row powered by imagery-based auto-tagging.
  */
 @Composable
 private fun ColorGroupFilterRow(
@@ -1272,40 +1374,39 @@ private fun ColorGroupFilterRow(
     onGroupSelected: (String) -> Unit
 ) {
     val context = LocalContext.current
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("color_group_filter_row")
+    AdaptiveChipStrip(
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 2.dp,
+        modifier = Modifier.testTag("color_group_filter_row")
     ) {
-        item {
-            val isAllSelected = selectedGroup == "All"
-            FilterChip(
+        val isAllSelected = selectedGroup == "All"
+        FilterChip(
+            selected = isAllSelected,
+            onClick = { onGroupSelected("All") },
+            label = {
+                Text(
+                    text = stringResource(R.string.filter_all_groups),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium
+                )
+            },
+            shape = WadaShapes.FilterPill,
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
                 selected = isAllSelected,
-                onClick = { onGroupSelected("All") },
-                label = {
-                    Text(
-                        text = stringResource(R.string.filter_all_groups),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Medium
-                    )
-                },
-                shape = WadaShapes.FilterPill,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isAllSelected,
-                    borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    selectedBorderColor = MaterialTheme.colorScheme.tertiary
-                ),
-                modifier = Modifier.testTag("color_group_chip_All")
-            )
-        }
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                selectedBorderColor = MaterialTheme.colorScheme.tertiary
+            ),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("color_group_chip_All")
+        )
 
-        items(PrimaryColorGroup.entries) { group ->
+        PrimaryColorGroup.entries.forEach { group ->
             val count = groupCounts[group.label] ?: 0
             val isSelected = selectedGroup.equals(group.label, ignoreCase = true)
             val translatedGroup = WadaColorLocalizer.translateFamily(group.label, selectedLanguage, context)
@@ -1358,7 +1459,9 @@ private fun ColorGroupFilterRow(
                     borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (count > 0) 0.55f else 0.3f),
                     selectedBorderColor = MaterialTheme.colorScheme.tertiary
                 ),
-                modifier = Modifier.testTag("color_group_chip_${group.label}")
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("color_group_chip_${group.label}")
             )
         }
     }

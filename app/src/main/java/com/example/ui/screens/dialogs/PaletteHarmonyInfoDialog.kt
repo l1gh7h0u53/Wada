@@ -4,8 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
@@ -27,8 +29,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
@@ -38,6 +42,7 @@ import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
 import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.PaletteHarmonyLore
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorRegistry
@@ -60,6 +65,7 @@ fun PaletteHarmonyInfoDialog(
 ) {
     val context = LocalContext.current
     val accessibility = LocalAccessibilityCapabilities.current
+    val adaptive = LocalAdaptiveLayoutSpec.current
     val dialogSurface = MaterialTheme.colorScheme.surface
     val dialogBorder = ColorUtils.ensureHighContrastBorderColor(
         dialogSurface,
@@ -68,7 +74,10 @@ fun PaletteHarmonyInfoDialog(
         defaultAlpha = 0.5f
     )
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Card(
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(
@@ -77,13 +86,15 @@ fun PaletteHarmonyInfoDialog(
             border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, dialogBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(vertical = 16.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .widthIn(max = if (adaptive.isTabletOrFoldableMode) 600.dp else 380.dp)
+                .heightIn(max = 720.dp)
                 .testTag("palette_harmony_info_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
                 // Header Row
@@ -94,7 +105,8 @@ fun PaletteHarmonyInfoDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Surface(
                             shape = WadaShapes.FilterPill,
@@ -127,7 +139,11 @@ fun PaletteHarmonyInfoDialog(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.semantics { heading() }
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .semantics { heading() }
                         )
                     }
 
@@ -340,117 +356,188 @@ fun PaletteHarmonyInfoDialog(
                     com.example.util.PaletteExportHelper.PaletteExportFormat.COMPOSE to R.string.export_format_compose
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    exportOptions.chunked(2).forEach { rowPair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowPair.forEach { (format, labelRes) ->
-                                val isPrimaryPng = format == com.example.util.PaletteExportHelper.PaletteExportFormat.PNG
-                                if (isPrimaryPng) {
-                                    Button(
-                                        onClick = {
-                                            onExportPng()
-                                            onDismiss()
-                                        },
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("dialog_export_png_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.IosShare,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(labelRes),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                } else {
-                                    OutlinedButton(
-                                        onClick = {
-                                            onBeforeExternalLaunch()
-                                            com.example.util.PaletteExportHelper.exportAndSharePaletteFormat(
-                                                context = context,
-                                                combination = combination,
-                                                wadaColors = wadaColors,
-                                                format = format,
-                                                language = selectedLanguage
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val columns = if (maxWidth < 310.dp) 1 else 2
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        exportOptions.chunked(columns).forEach { rowPair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowPair.forEach { (format, labelRes) ->
+                                    val isPrimaryPng = format == com.example.util.PaletteExportHelper.PaletteExportFormat.PNG
+                                    if (isPrimaryPng) {
+                                        Button(
+                                            onClick = {
+                                                onExportPng()
+                                                onDismiss()
+                                            },
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("dialog_export_png_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.IosShare,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
                                             )
-                                            onDismiss()
-                                        },
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("dialog_export_${format.extension}_btn")
-                                    ) {
-                                        Text(
-                                            text = stringResource(labelRes),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = {
+                                                onBeforeExternalLaunch()
+                                                com.example.util.PaletteExportHelper.exportAndSharePaletteFormat(
+                                                    context = context,
+                                                    combination = combination,
+                                                    wadaColors = wadaColors,
+                                                    format = format,
+                                                    language = selectedLanguage
+                                                )
+                                                onDismiss()
+                                            },
+                                            shape = CircleShape,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("dialog_export_${format.extension}_btn")
+                                        ) {
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
+                                }
+                                if (columns == 2 && rowPair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
-                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                val css = com.example.util.PaletteExportHelper.buildCssTokens(
-                                    combination, wadaColors, selectedLanguage
+                        if (columns == 1) {
+                            OutlinedButton(
+                                onClick = {
+                                    val css = com.example.util.PaletteExportHelper.buildCssTokens(
+                                        combination, wadaColors, selectedLanguage
+                                    )
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                        as? android.content.ClipboardManager
+                                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Wada CSS", css))
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(R.string.toast_tokens_copied, "CSS"),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("dialog_copy_css_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.export_copy_tokens) + " (CSS)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                    as? android.content.ClipboardManager
-                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Wada CSS", css))
-                                android.widget.Toast.makeText(
-                                    context,
-                                    context.getString(R.string.toast_tokens_copied, "CSS"),
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("dialog_copy_css_btn")
-                        ) {
-                            Text(stringResource(R.string.export_copy_tokens) + " (CSS)", maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val kt = com.example.util.PaletteExportHelper.buildComposeTokens(
-                                    combination, wadaColors, selectedLanguage
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val kt = com.example.util.PaletteExportHelper.buildComposeTokens(
+                                        combination, wadaColors, selectedLanguage
+                                    )
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                        as? android.content.ClipboardManager
+                                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Wada Compose", kt))
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(R.string.toast_tokens_copied, "Compose"),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("dialog_copy_compose_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.export_copy_tokens) + " (KT)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                    as? android.content.ClipboardManager
-                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Wada Compose", kt))
-                                android.widget.Toast.makeText(
-                                    context,
-                                    context.getString(R.string.toast_tokens_copied, "Compose"),
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("dialog_copy_compose_btn")
-                        ) {
-                            Text(stringResource(R.string.export_copy_tokens) + " (KT)", maxLines = 1)
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val css = com.example.util.PaletteExportHelper.buildCssTokens(
+                                            combination, wadaColors, selectedLanguage
+                                        )
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                            as? android.content.ClipboardManager
+                                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Wada CSS", css))
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            context.getString(R.string.toast_tokens_copied, "CSS"),
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("dialog_copy_css_btn")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.export_copy_tokens) + " (CSS)",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val kt = com.example.util.PaletteExportHelper.buildComposeTokens(
+                                            combination, wadaColors, selectedLanguage
+                                        )
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                            as? android.content.ClipboardManager
+                                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Wada Compose", kt))
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            context.getString(R.string.toast_tokens_copied, "Compose"),
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("dialog_copy_compose_btn")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.export_copy_tokens) + " (KT)",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }

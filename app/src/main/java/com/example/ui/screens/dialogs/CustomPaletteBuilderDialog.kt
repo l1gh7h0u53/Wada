@@ -40,6 +40,7 @@ import com.example.ui.theme.WadaShapes
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
 import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorLocalizer
 
@@ -56,6 +57,7 @@ fun CustomPaletteBuilderDialog(
 ) {
     val context = LocalContext.current
     val accessibility = LocalAccessibilityCapabilities.current
+    val adaptive = LocalAdaptiveLayoutSpec.current
 
     var paletteName by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -96,8 +98,9 @@ fun CustomPaletteBuilderDialog(
                 MaterialTheme.colorScheme.outlineVariant
             ),
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = 760.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .widthIn(max = if (adaptive.isTabletOrFoldableMode) 760.dp else 420.dp)
                 .heightIn(max = 700.dp)
                 .testTag("custom_palette_builder_dialog")
         ) {
@@ -232,6 +235,7 @@ fun CustomPaletteBuilderDialog(
                             items(closetItems.distinctBy { it.hexColor.uppercase() }.take(14), key = { it.id }) { item ->
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .background(ColorUtils.parseSafeColor(item.hexColor))
@@ -299,12 +303,17 @@ fun CustomPaletteBuilderDialog(
                         shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("save_custom_palette_btn")
                     ) {
                         Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.custom_palette_save_btn), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = stringResource(R.string.custom_palette_save_btn),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 

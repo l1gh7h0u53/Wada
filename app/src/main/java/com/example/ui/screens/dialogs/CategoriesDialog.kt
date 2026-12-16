@@ -5,8 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
@@ -24,12 +26,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
 import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.SupportedLanguage
 import com.example.util.WadaColorLocalizer
 
@@ -55,6 +60,7 @@ fun CategoriesDialog(
 ) {
     val context = LocalContext.current
     val accessibility = LocalAccessibilityCapabilities.current
+    val adaptive = LocalAdaptiveLayoutSpec.current
     var categoryList by remember { mutableStateOf(categories) }
     var newCategoryText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -67,7 +73,10 @@ fun CategoriesDialog(
         defaultAlpha = 0.5f
     )
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = dialogSurface,
@@ -75,13 +84,15 @@ fun CategoriesDialog(
             border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, dialogBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(16.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .widthIn(max = if (adaptive.isTabletOrFoldableMode) 540.dp else 380.dp)
+                .heightIn(max = 680.dp)
                 .testTag("categories_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp)
             ) {
                 // 1. Material 3 Expressive Header (X icon moved down to bottom actions)
@@ -280,13 +291,15 @@ fun CategoriesDialog(
                         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 4.dp),
                         modifier = Modifier
-                            .height(44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("cancel_categories_button")
                     ) {
                         Text(
                             text = stringResource(R.string.action_cancel),
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -304,13 +317,15 @@ fun CategoriesDialog(
                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 4.dp),
                         modifier = Modifier
-                            .height(44.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("done_categories_button")
                     ) {
                         Text(
                             text = stringResource(R.string.action_done),
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

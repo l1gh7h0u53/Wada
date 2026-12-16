@@ -7,7 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -26,15 +28,19 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.ui.components.AdaptiveChipStrip
 import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.theme.WadaShapes
 import com.example.util.AccessibilityDescriptionBuilder
 import com.example.util.AppLocaleManager
 import com.example.util.ColorUtils
 import com.example.util.LocalAccessibilityCapabilities
+import com.example.util.LocalAdaptiveLayoutSpec
 import com.example.util.WadaColorLocalizer
 
 /**
@@ -61,7 +67,7 @@ private val WadaPresetColors = listOf(
  * @param onDismiss Callback when dismissed
  * @param onConfirm Callback with selected category and hex color
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddGarmentDialog(
     categories: List<String>,
@@ -70,6 +76,7 @@ fun AddGarmentDialog(
 ) {
     val context = LocalContext.current
     val accessibility = LocalAccessibilityCapabilities.current
+    val adaptive = LocalAdaptiveLayoutSpec.current
     var selectedCategory by remember { mutableStateOf(categories.firstOrNull() ?: "Tops") }
     var selectedHex by remember { mutableStateOf(WadaPresetColors.first().first) }
     var customHexInput by remember { mutableStateOf("") }
@@ -83,7 +90,10 @@ fun AddGarmentDialog(
         defaultAlpha = 0.45f
     )
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             shape = WadaShapes.AsymmetricHeroCard,
             color = dialogSurface,
@@ -91,12 +101,16 @@ fun AddGarmentDialog(
             border = if (accessibility.isHighContrastActive) BorderStroke(1.5.dp, dialogBorder) else null,
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(16.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .widthIn(max = if (adaptive.isTabletOrFoldableMode) 540.dp else 380.dp)
+                .heightIn(max = 680.dp)
                 .testTag("add_garment_dialog")
         ) {
             Column(
-                modifier = Modifier.padding(20.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp)
             ) {
                 // Header with title and close icon
                 Row(
@@ -131,21 +145,24 @@ fun AddGarmentDialog(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                AdaptiveChipStrip(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 2.dp
                 ) {
-                    items(categories) { category ->
+                    categories.forEach { category ->
                         val isSelected = selectedCategory == category
                         FilterChip(
                             selected = isSelected,
                             onClick = { selectedCategory = category },
-                            label = { Text(WadaColorLocalizer.localizedCategory(context, category)) },
+                            label = { Text(WadaColorLocalizer.localizedCategory(context, category), maxLines = 1) },
                             shape = WadaShapes.FilterPill,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             ),
-                            modifier = Modifier.testTag("chip_category_$category")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("chip_category_$category")
                         )
                     }
                 }
@@ -280,9 +297,14 @@ fun AddGarmentDialog(
                 ) {
                     TextButton(
                         onClick = onDismiss,
-                        shape = CircleShape
+                        shape = CircleShape,
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text(stringResource(R.string.action_cancel))
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -291,9 +313,15 @@ fun AddGarmentDialog(
                             onDismiss()
                         },
                         shape = CircleShape,
-                        modifier = Modifier.testTag("confirm_add_garment_button")
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("confirm_add_garment_button")
                     ) {
-                        Text(stringResource(R.string.add_garment_save_btn))
+                        Text(
+                            text = stringResource(R.string.add_garment_save_btn),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

@@ -15,7 +15,9 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -136,14 +138,27 @@ class AdaptiveFoldableAndRtlTest {
         assertEquals(FoldPosture.NONE, narrowMultiWindow.foldPosture)
         assertNull(narrowMultiWindow.hingeGeometry)
 
-        // 4. Unfolded foldable inner display (673 x 841 and 841 x 673) -> Tablet/Foldable NavigationRail + Two-Pane
+        // 4. Unfolded foldable / vertical tablet stays NavigationRail + single-column in portrait, two-pane in landscape
         val unfoldedPortrait = AdaptiveLayoutCalculator.compute(673.dp, 841.dp)
         assertEquals(AdaptiveWidthTier.MEDIUM, unfoldedPortrait.tier)
         assertEquals(AdaptiveNavigationType.NAVIGATION_RAIL, unfoldedPortrait.navigationType)
         assertTrue(unfoldedPortrait.isTabletOrFoldableMode)
-        assertTrue(unfoldedPortrait.isTwoPaneEnabled)
+        assertFalse(unfoldedPortrait.isTwoPaneEnabled)
         assertTrue(unfoldedPortrait.typographyScale > 1.0f)
         assertEquals(2, unfoldedPortrait.languageGridColumns)
+
+        val unfoldedLandscape = AdaptiveLayoutCalculator.compute(841.dp, 673.dp)
+        assertEquals(AdaptiveWidthTier.EXPANDED, unfoldedLandscape.tier)
+        assertEquals(AdaptiveNavigationType.NAVIGATION_RAIL, unfoldedLandscape.navigationType)
+        assertTrue(unfoldedLandscape.isTabletOrFoldableMode)
+        assertTrue(unfoldedLandscape.isTwoPaneEnabled)
+
+        val portraitTablet = AdaptiveLayoutCalculator.compute(800.dp, 1280.dp)
+        assertEquals(AdaptiveWidthTier.EXPANDED, portraitTablet.tier)
+        assertEquals(AdaptiveNavigationType.NAVIGATION_RAIL, portraitTablet.navigationType)
+        assertTrue(portraitTablet.isTabletOrFoldableMode)
+        assertFalse(portraitTablet.isTwoPaneEnabled)
+        assertEquals(3, portraitTablet.closetGridColumns)
 
         // 5. Expanded Tablet (1120 x 800) -> EXPANDED, 3-column grids, max typography scale
         val tablet = AdaptiveLayoutCalculator.compute(1120.dp, 800.dp)
@@ -399,4 +414,171 @@ class AdaptiveFoldableAndRtlTest {
             kotlin.math.abs(groupCenterY - rootCenterY) < rootBounds.height * 0.12f
         )
     }
+
+    @Test
+    fun testVerticalTabletClosetOutfitAndSheetStaySingleColumnWithRailAndZeroClipping() {
+        val windowSize = DpSize(800.dp, 1280.dp)
+        composeTestRule.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(windowSize)) {
+                Box(modifier = Modifier.requiredSize(windowSize.width, windowSize.height)) {
+                    MainScreen(viewModel = viewModel, initialBypassStartupPrompt = true)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val rootBounds = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+
+        // 1. Vertical tablet keeps side Navigation Rail
+        val railBounds = composeTestRule.onNodeWithTag("expressive_navigation_rail")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+
+        // 2. Outfit tab renders single-column with unclipped top actions and season filter row
+        val lookbookBtnBounds = composeTestRule.onNodeWithTag("outfit_open_lookbook_btn")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+        val favSheetBtnBounds = composeTestRule.onNodeWithTag("outfit_favorite_palettes_sheet_btn")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+        val seasonRowBounds = composeTestRule.onNodeWithTag("outfit_season_filter_row")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("Lookbook button clipped or overlapped rail", lookbookBtnBounds.left >= railBounds.right - 2f && lookbookBtnBounds.right <= rootBounds.right + 1f)
+        assertTrue("Favorite sheet button clipped horizontally", favSheetBtnBounds.right <= rootBounds.right + 1f)
+        assertTrue("Outfit season filter row clipped horizontally", seasonRowBounds.left >= railBounds.right - 2f && seasonRowBounds.right <= rootBounds.right + 1f)
+
+        // Open Lookbook sheet in vertical tablet mode -> should render tabbed single-pane sheet cleanly
+        composeTestRule.onNodeWithTag("outfit_open_lookbook_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("lookbook_sheet_dialog").assertExists()
+        composeTestRule.onNodeWithTag("lookbook_tab_saved").assertExists()
+        composeTestRule.onNodeWithTag("lookbook_tab_wear_log").assertExists()
+        composeTestRule.onNodeWithTag("close_lookbook_dialog_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        // 3. Switch to Closet tab -> single-column scrollable layout with flowing filters inside bounds
+        composeTestRule.onNodeWithTag("nav_closet").performClick()
+        composeTestRule.waitForIdle()
+
+        listOf(
+            "closet_planning_hub_row",
+            "closet_hub_gaps_btn",
+            "closet_hub_packing_btn",
+            "closet_hub_custom_palette_btn",
+            "closet_hub_shop_btn",
+            "style_tags_row",
+            "closet_color_search_input",
+            "color_group_filter_row",
+            "closet_season_laundry_row"
+        ).forEach { tag ->
+            composeTestRule.onNodeWithTag(tag).performScrollTo()
+            val bounds = composeTestRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Closet node $tag should sit right of rail (${railBounds.right}) and inside root (${rootBounds.right}), got [${bounds.left}, ${bounds.right}]",
+                bounds.left >= railBounds.right - 2f && bounds.right <= rootBounds.right + 1f
+            )
+        }
+    }
+
+    @Test
+    fun testCompactVerticalTablet600dpClosetAndSettingsFitInsideRootBounds() {
+        val windowSize = DpSize(600.dp, 1024.dp)
+        composeTestRule.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(windowSize)) {
+                Box(modifier = Modifier.requiredSize(windowSize.width, windowSize.height)) {
+                    MainScreen(viewModel = viewModel, initialBypassStartupPrompt = true)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val rootBounds = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val railBounds = composeTestRule.onNodeWithTag("expressive_navigation_rail")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+
+        // Check Closet filters on 600dp vertical tablet
+        composeTestRule.onNodeWithTag("nav_closet").performClick()
+        composeTestRule.waitForIdle()
+
+        listOf(
+            "closet_planning_hub_row",
+            "style_tags_row",
+            "color_group_filter_row",
+            "closet_season_laundry_row"
+        ).forEach { tag ->
+            composeTestRule.onNodeWithTag(tag).performScrollTo()
+            val bounds = composeTestRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Closet node $tag overflows 600dp vertical tablet bounds: [${bounds.left}, ${bounds.right}] vs [${railBounds.right}, ${rootBounds.right}]",
+                bounds.left >= railBounds.right - 2f && bounds.right <= rootBounds.right + 1f
+            )
+        }
+
+        // Check Settings backup buttons stay inside root bounds on 600dp vertical tablet
+        composeTestRule.onNodeWithTag("nav_settings").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_backup_export_btn").performScrollTo()
+        val exportBounds = composeTestRule.onNodeWithTag("settings_backup_export_btn").fetchSemanticsNode().boundsInRoot
+        val importBounds = composeTestRule.onNodeWithTag("settings_backup_import_btn").fetchSemanticsNode().boundsInRoot
+        assertTrue("Export backup button clipped", exportBounds.left >= railBounds.right - 2f && exportBounds.right <= rootBounds.right + 1f)
+        assertTrue("Import backup button clipped", importBounds.left >= railBounds.right - 2f && importBounds.right <= rootBounds.right + 1f)
+    }
+
+    @Test
+    fun testMobilePortrait360dpKeepsFilterRowsAndTopActionsCompact() {
+        val windowSize = DpSize(360.dp, 800.dp)
+        composeTestRule.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(windowSize)) {
+                Box(modifier = Modifier.requiredSize(windowSize.width, windowSize.height)) {
+                    MainScreen(viewModel = viewModel, initialBypassStartupPrompt = true)
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val density = composeTestRule.density.density
+        val maxSingleRowPx = 56f * density
+
+        // 1. Outfit top bar Lookbook + Favorites stay on one compact row, and Season strip is single-row
+        val lookbookBounds = composeTestRule.onNodeWithTag("outfit_open_lookbook_btn")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+        val favSheetBounds = composeTestRule.onNodeWithTag("outfit_favorite_palettes_sheet_btn")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Lookbook and Favorites buttons wrapped onto two rows on 360dp mobile",
+            kotlin.math.abs(lookbookBounds.top - favSheetBounds.top) < 8f * density
+        )
+
+        val outfitSeasonBounds = composeTestRule.onNodeWithTag("outfit_season_filter_row")
+            .assertExists()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Outfit season strip stacked vertically on mobile (height=${outfitSeasonBounds.height / density}dp)",
+            outfitSeasonBounds.height <= maxSingleRowPx
+        )
+
+        // 2. Closet filter strips stay single-row horizontally scrollable on mobile
+        composeTestRule.onNodeWithTag("nav_closet").performClick()
+        composeTestRule.waitForIdle()
+
+        listOf(
+            "closet_planning_hub_row",
+            "style_tags_row",
+            "wada_color_quick_filters_row",
+            "color_group_filter_row",
+            "closet_season_laundry_row"
+        ).forEach { tag ->
+            composeTestRule.onNodeWithTag(tag).performScrollTo()
+            val bounds = composeTestRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Closet strip $tag wrapped vertically on mobile (height=${bounds.height / density}dp)",
+                bounds.height <= maxSingleRowPx
+            )
+        }
+    }
 }
+

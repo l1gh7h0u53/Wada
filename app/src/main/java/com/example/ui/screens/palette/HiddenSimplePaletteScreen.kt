@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -86,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.WadaColor
 import com.example.data.WadaCombination
+import com.example.ui.components.AdaptiveChipStrip
 import com.example.ui.components.AdaptiveTwoPaneLayout
 import com.example.ui.components.DaltonizerSwatchPatternOverlay
 import com.example.ui.components.computePaletteBarSegments
@@ -676,7 +678,7 @@ fun HiddenSimplePaletteScreen(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AllPalettesListView(
     totalPaletteCount: Int,
@@ -764,6 +766,8 @@ private fun AllPalettesListView(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 border = BorderStroke(if (accessibility.isHighContrastActive) 1.5.dp else 1.dp, counterBorder),
                 modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 8.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite }
                     .testTag("hidden_palette_counter")
             ) {
@@ -784,6 +788,8 @@ private fun AllPalettesListView(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.1.sp,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
@@ -866,15 +872,13 @@ private fun AllPalettesListView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Expressive Sort & Favorites Filter Pills
-        Row(
+        // Expressive Sort & Favorites Filter Pills — compact scroll on mobile, wrapping FlowRow on tablet
+        AdaptiveChipStrip(
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 2.dp,
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .testTag("all_palettes_sort_bar"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .testTag("all_palettes_sort_bar")
         ) {
             PaletteSortPillChip(
                 label = stringResource(
@@ -924,12 +928,14 @@ private fun AllPalettesListView(
             }
 
             isLimitExceeded -> {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.Center
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val limitSpeech = stringResource(R.string.a11y_announce_limit_349)
                     Surface(
@@ -955,12 +961,12 @@ private fun AllPalettesListView(
                             .testTag("all_palettes_limit_349_card")
                     ) {
                         Column(
-                            modifier = Modifier.padding(26.dp),
+                            modifier = Modifier.padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
@@ -969,10 +975,10 @@ private fun AllPalettesListView(
                                     imageVector = Icons.Filled.AutoAwesome,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = stringResource(R.string.limit_349_title),
                                 style = MaterialTheme.typography.headlineSmall,
@@ -981,14 +987,14 @@ private fun AllPalettesListView(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.semantics { heading() }
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = stringResource(R.string.limit_349_body),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(22.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
                             Button(
                                 onClick = onJumpTo348,
                                 shape = CircleShape,
@@ -996,9 +1002,9 @@ private fun AllPalettesListView(
                                     containerColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onPrimary
                                 ),
-                                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+                                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                                 modifier = Modifier
-                                    .heightIn(min = 52.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("all_palettes_jump_348_btn")
                             ) {
                                 Icon(
@@ -1019,12 +1025,14 @@ private fun AllPalettesListView(
             }
 
             filteredRows.isEmpty() && showFavoritesOnly && searchQuery.isBlank() -> {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.Center
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Surface(
                         shape = RoundedCornerShape(28.dp),
@@ -1087,12 +1095,14 @@ private fun AllPalettesListView(
             }
 
             filteredRows.isEmpty() -> {
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.Center
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Surface(
                         shape = RoundedCornerShape(28.dp),
@@ -1186,9 +1196,10 @@ private fun PaletteSortPillChip(
         label = {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         },
         leadingIcon = {
@@ -1642,6 +1653,8 @@ private fun PaletteDetailView(
                         )
                     ),
                     modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(horizontal = 8.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite }
                         .testTag("hidden_palette_counter")
                 ) {
@@ -1656,6 +1669,8 @@ private fun PaletteDetailView(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.1.sp,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -1970,7 +1985,7 @@ private fun PaletteDetailView(
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 12.dp)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("hidden_palette_apply_button")
                     ) {
                         Icon(
@@ -1985,7 +2000,9 @@ private fun PaletteDetailView(
                             } else {
                                 stringResource(R.string.hidden_apply_palette)
                             },
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -2041,6 +2058,7 @@ private fun PaletteDetailView(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
                                         .padding(20.dp),
                                     verticalArrangement = Arrangement.Center
                                 ) {
